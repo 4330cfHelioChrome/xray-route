@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
@@ -27,6 +28,11 @@ public final class Config {
 	public boolean hazardWarning = true;
 	public int dropDepth = 3;
 	public int maxVeins = 10;
+	/** Extra block ids to outline, such as "minecraft:chest". */
+	public Set<String> blocks = new LinkedHashSet<>();
+	public boolean espPlayers = true;
+	public boolean espHostile = true;
+	public boolean espPassive = false;
 
 	public static Config load() {
 		if (Files.exists(FILE)) {
@@ -49,6 +55,10 @@ public final class Config {
 		}
 		// Gson turns unknown enum names into null.
 		ores.remove(null);
+		if (blocks == null) {
+			blocks = new LinkedHashSet<>();
+		}
+		blocks.remove(null);
 		radius = Math.clamp(radius, 8, 64);
 		dropDepth = Math.clamp(dropDepth, 2, 32);
 		maxVeins = Math.clamp(maxVeins, 1, 100);
