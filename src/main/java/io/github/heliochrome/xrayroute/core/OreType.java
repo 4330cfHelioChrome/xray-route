@@ -1,0 +1,25 @@
+package io.github.heliochrome.xrayroute.core;
+
+public enum OreType {
+	COAL(0xFF404040),
+	COPPER(0xFFE07850),
+	IRON(0xFFD8AF93),
+	GOLD(0xFFFFD83D),
+	REDSTONE(0xFFFF2020),
+	LAPIS(0xFF2F55E8),
+	DIAMOND(0xFF4AEDD9),
+	EMERALD(0xFF17DD62),
+	QUARTZ(0xFFF0E8E0),
+	ANCIENT_DEBRIS(0xFFB05A3C);
+
+	/** ARGB outline color. */
+	public final int color;
+
+	OreType(int color) {
+		this.color = color;
+	}
+
+	public String translationKey() {
+		return "xray-route.ore." + name().toLowerCase(java.util.Locale.ROOT);
+	}
+}
