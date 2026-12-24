@@ -1,0 +1,25 @@
+{
+	"schemaVersion": 1,
+	"id": "xray-route",
+	"version": "${version}",
+	"name": "XrayRoute",
+	"description": "Toggleable ore outlines, drop and lava warnings, and efficient mining routes.",
+	"authors": ["HelioChrome"],
+	"contact": {
+		"sources": "https://github.com/4330cfHelioChrome/xray-route"
+	},
+	"environment": "client",
+	"entrypoints": {
+		"client": ["io.github.heliochrome.xrayroute.XrayRouteClient"],
+		"modmenu": ["io.github.heliochrome.xrayroute.ModMenuIntegration"]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.0",
+		"minecraft": "${mc_dependency}",
+		"java": ">=${java_version}",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}
