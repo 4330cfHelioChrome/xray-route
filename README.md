@@ -10,10 +10,16 @@ before you mine into them, and plans an efficient route to the ores you pick.
 - **Toggle** ore outlines with one key. Terrain stays visible; nothing is hidden.
 - **Drop and lava warning** while X-ray is on: checks 5 blocks ahead (3 wide), including behind
   blocks you have not mined yet, and under your feet when you look down. Dangerous spots are red.
+- **Custom blocks**: outline any blocks you choose (chests, spawners, ...), with the name and distance
+  of the nearest one of each kind. Look at a block and press `N`, or type its id in
+  Settings > Custom blocks. They are found within the scan radius; the mining route covers ores only.
+- **Entity ESP**: `Z` gives players (aqua), hostile mobs (red) and passive mobs (green) a glow outline
+  seen through walls. Choose the groups in Settings. Only entities the server sends to your client
+  and that are within your entity render distance can be shown.
 - **Mining route**: green arrows lead vein by vein, numbered in order. The planner picks the vein with
   the most ore per mining effort, climbs or descends by stairs, never digs next to lava and never
   steps where there is no floor. It only shows the route; it does not move or mine for you.
-- **Settings** screen (ores, radius, veins per route, warning, drop depth), also available in Mod Menu.
+- **Settings** screen (ores, custom blocks, ESP groups, radius, veins per route, warning, drop depth), also available in Mod Menu.
 
 ## Controls
 
@@ -22,6 +28,8 @@ before you mine into them, and plans an efficient route to the ores you pick.
 | `X` | Toggle X-ray |
 | `V` | Plan a route / clear the route |
 | `B` | Open settings |
+| `Z` | Toggle entity ESP |
+| `N` | Add / remove the block you look at |
 
 Change keys in Options > Controls > Key Binds > XrayRoute. In creative mode `X` is also the vanilla
 "load hotbar" key.
@@ -84,5 +92,5 @@ Unit tests for the route planner and hazard detection: `./gradlew test`.
 
 - Only chunks your client has loaded are searched.
 - Servers with anti-xray send fake or no ore data.
-- At most 512 nearest ores are outlined.
+- At most 512 nearest ores and 512 nearest custom blocks are outlined.
 - The route ignores falling gravel and sand.
