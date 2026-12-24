@@ -3,6 +3,7 @@ package io.github.heliochrome.xrayroute;
 import io.github.heliochrome.xrayroute.core.BlockGrid;
 import io.github.heliochrome.xrayroute.core.Cell;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
@@ -10,14 +11,20 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 record LiveGrid(ClientLevel level) implements BlockGrid {
 	@Override
 	public byte at(int x, int y, int z) {
+		BlockState state = state(x, y, z);
+		return state == null ? Cell.UNBREAKABLE : Blocks.classify(level, state);
+	}
+
+	/** Null when the position is not loaded. */
+	BlockState state(int x, int y, int z) {
 		if (y < level.getMinY() || y > level.getMaxY()) {
-			return Cell.UNBREAKABLE;
+			return null;
 		}
 		LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
 		if (chunk == null) {
-			return Cell.UNBREAKABLE;
+			return null;
 		}
 		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
-		return Blocks.classify(level, section.getBlockState(x & 15, y & 15, z & 15));
+		return section.getBlockState(x & 15, y & 15, z & 15);
 	}
 }
