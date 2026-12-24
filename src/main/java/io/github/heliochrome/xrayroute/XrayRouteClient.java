@@ -20,6 +20,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 public final class XrayRouteClient implements ClientModInitializer {
 	private static final int RESCAN_TICKS = 40;
@@ -32,6 +35,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 	private boolean enabled;
 	private ClientLevel level;
 	private List<Scanner.Found> ores = List.of();
+	private List<Scanner.Target> targets = List.of();
 	private List<HazardDetector.Hazard> hazards = List.of();
 	private List<RoutePlanner.Leg> route = new ArrayList<>();
 	private boolean routeRequested;
@@ -42,6 +46,8 @@ public final class XrayRouteClient implements ClientModInitializer {
 	private KeyMapping toggleKey;
 	private KeyMapping routeKey;
 	private KeyMapping settingsKey;
+	private KeyMapping espKey;
+	private KeyMapping addBlockKey;
 
 	static Config config() {
 		return config;
@@ -52,6 +58,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		config.save();
 		instance.scanner.reset();
 		instance.ores = List.of();
+		instance.targets = List.of();
 		instance.ticksSinceScan = RESCAN_TICKS;
 	}
 
@@ -63,6 +70,8 @@ public final class XrayRouteClient implements ClientModInitializer {
 		toggleKey = key("toggle", InputConstants.KEY_X, category);
 		routeKey = key("route", InputConstants.KEY_V, category);
 		settingsKey = key("settings", InputConstants.KEY_B, category);
+		espKey = key("esp", InputConstants.KEY_Z, category);
+		addBlockKey = key("addBlock", InputConstants.KEY_N, category);
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 	}
 
@@ -84,6 +93,12 @@ public final class XrayRouteClient implements ClientModInitializer {
 			message(player, Component.translatable(enabled ? "xray-route.on" : "xray-route.off"));
 			ticksSinceScan = RESCAN_TICKS;
 		}
+		while (espKey.consumeClick()) {
+			message(player, Component.translatable(EntityEsp.toggle() ? "xray-route.esp.on" : "xray-route.esp.off"));
+		}
+		while (addBlockKey.consumeClick()) {
+			toggleLookedAtBlock(client, player);
+		}
 		while (settingsKey.consumeClick()) {
 			Compat.setScreen(client, new ConfigScreen(null));
 		}
@@ -103,6 +118,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		route.removeIf(leg -> leg.vein().stream().noneMatch(p -> live.at(p) == Cell.of(leg.ore())));
 		try (var ignored = client.collectPerTickGizmos()) {
 			Overlay.ores(live, ores);
+			Overlay.blocks(live, targets, player.getEyePosition());
 			Overlay.hazards(hazards);
 			Overlay.route(route);
 		}
@@ -111,11 +127,29 @@ public final class XrayRouteClient implements ClientModInitializer {
 	private void clear() {
 		scanner.reset();
 		ores = List.of();
+		targets = List.of();
 		hazards = List.of();
 		route = new ArrayList<>();
 		routeRequested = false;
 		planning = null;
 		ticksSinceScan = RESCAN_TICKS;
+	}
+
+	private void toggleLookedAtBlock(Minecraft client, LocalPlayer player) {
+		if (!(client.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+			message(player, Component.translatable("xray-route.blocks.noTarget"));
+			return;
+		}
+		Block block = level.getBlockState(hit.getBlockPos()).getBlock();
+		String id = BlockIds.id(block);
+		boolean added = !config.blocks.remove(id);
+		if (added) {
+			config.blocks.add(id);
+			enabled = true;
+		}
+		settingsChanged();
+		message(player, Component.translatable(added ? "xray-route.blocks.added" : "xray-route.blocks.removed",
+				block.getName()));
 	}
 
 	private void toggleRoute(LocalPlayer player) {
@@ -139,7 +173,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 			if (++ticksSinceScan < RESCAN_TICKS) {
 				return;
 			}
-			scanner.start(feet(player), config.radius);
+			scanner.start(feet(player), config.radius, BlockIds.resolve(config.blocks));
 		}
 		Scanner.Result result = scanner.tick(level, config.ores);
 		if (result == null) {
@@ -147,6 +181,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		}
 		ticksSinceScan = 0;
 		ores = result.ores();
+		targets = result.blocks();
 		if (routeRequested) {
 			routeRequested = false;
 			Snapshot snapshot = result.snapshot();
