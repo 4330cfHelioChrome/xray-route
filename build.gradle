@@ -1,0 +1,67 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
+}
+
+def target = new Properties()
+file("versions/${mc}.properties").withInputStream { target.load(it) }
+def obfuscated = target.obfuscated.toBoolean()
+def javaVersion = target.java_version.toInteger()
+
+apply plugin: obfuscated ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+
+version = "${mod_version}+mc${target.minecraft_version}"
+group = maven_group
+base.archivesName = 'xray-route'
+layout.buildDirectory = file("build/${mc}")
+
+repositories {
+	exclusiveContent {
+		forRepository {
+			maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' }
+		}
+		filter { includeGroup 'maven.modrinth' }
+	}
+	mavenCentral()
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${target.minecraft_version}"
+	// 1.21.11 is obfuscated: map it to Mojang names (the names 26.x ships with) and remap mod jars.
+	if (obfuscated) {
+		mappings loom.officialMojangMappings()
+	}
+	def modDependency = obfuscated ? 'modImplementation' : 'implementation'
+	def modCompileOnly = obfuscated ? 'modCompileOnly' : 'compileOnly'
+	add(modDependency, "net.fabricmc:fabric-loader:${loader_version}")
+	add(modDependency, "net.fabricmc.fabric-api:fabric-api:${target.fabric_api_version}")
+	add(modCompileOnly, "maven.modrinth:modmenu:${target.modmenu_version}")
+
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+sourceSets {
+	main {
+		java.srcDir "versions/src/${target.compat}/java"
+	}
+}
+
+processResources {
+	def props = [version: project.version, mc_dependency: target.mc_dependency, java_version: javaVersion]
+	inputs.properties props
+	filesMatching('fabric.mod.json') { expand props }
+}
+
+java {
+	toolchain.languageVersion = JavaLanguageVersion.of(javaVersion)
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = javaVersion
+	options.encoding = 'UTF-8'
+}
+
+test {
+	useJUnitPlatform()
+}
