@@ -13,6 +13,7 @@
 		"client": ["io.github.heliochrome.xrayroute.XrayRouteClient"],
 		"modmenu": ["io.github.heliochrome.xrayroute.ModMenuIntegration"]
 	},
+	"mixins": ["xray-route.mixins.json"],
 	"depends": {
 		"fabricloader": ">=0.19.0",
 		"minecraft": "${mc_dependency}",
