@@ -9,13 +9,18 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
 /** Copies the area around the player a slice per tick, so large radii do not freeze the game. */
 final class Scanner {
 	record Found(Pos pos, OreType ore) {
 	}
 
-	record Result(Snapshot snapshot, List<Found> ores) {
+	record Target(Pos pos, Block block) {
+	}
+
+	record Result(Snapshot snapshot, List<Found> ores, List<Target> blocks) {
 	}
 
 	private static final int CELLS_PER_TICK = 100_000;
@@ -23,6 +28,8 @@ final class Scanner {
 
 	private Snapshot pending;
 	private int cursor;
+	private Set<Block> wantedBlocks = Set.of();
+	private List<Target> targets = new ArrayList<>();
 
 	void reset() {
 		pending = null;
@@ -33,7 +40,9 @@ final class Scanner {
 		return pending != null;
 	}
 
-	void start(Pos center, int radius) {
+	void start(Pos center, int radius, Set<Block> blocks) {
+		wantedBlocks = blocks;
+		targets = new ArrayList<>();
 		pending = new Snapshot(center, radius);
 		cursor = 0;
 	}
@@ -47,7 +56,15 @@ final class Scanner {
 		int end = Math.min(cursor + CELLS_PER_TICK, pending.volume());
 		for (; cursor < end; cursor++) {
 			Pos p = pending.position(cursor);
-			pending.set(p, live.at(p));
+			BlockState state = live.state(p.x(), p.y(), p.z());
+			if (state == null) {
+				pending.set(p, Cell.UNBREAKABLE);
+				continue;
+			}
+			pending.set(p, io.github.heliochrome.xrayroute.Blocks.classify(level, state));
+			if (wantedBlocks.contains(state.getBlock())) {
+				targets.add(new Target(p, state.getBlock()));
+			}
 		}
 		if (cursor < pending.volume()) {
 			return null;
@@ -62,10 +79,12 @@ final class Scanner {
 			}
 		}
 		ores.sort(Comparator.comparingLong(f -> distanceSquared(f.pos(), done.center)));
-		if (ores.size() > MAX_HIGHLIGHTS) {
-			ores = new ArrayList<>(ores.subList(0, MAX_HIGHLIGHTS));
-		}
-		return new Result(done, ores);
+		targets.sort(Comparator.comparingLong(t -> distanceSquared(t.pos(), done.center)));
+		return new Result(done, nearest(ores), nearest(targets));
+	}
+
+	private static <T> List<T> nearest(List<T> sorted) {
+		return sorted.size() > MAX_HIGHLIGHTS ? new ArrayList<>(sorted.subList(0, MAX_HIGHLIGHTS)) : sorted;
 	}
 
 	private static long distanceSquared(Pos a, Pos b) {
