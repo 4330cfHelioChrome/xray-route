@@ -4,10 +4,14 @@ import io.github.heliochrome.xrayroute.core.Cell;
 import io.github.heliochrome.xrayroute.core.HazardDetector;
 import io.github.heliochrome.xrayroute.core.Pos;
 import io.github.heliochrome.xrayroute.core.RoutePlanner;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** Draws through walls with the vanilla gizmo renderer. Call inside a gizmo collector. */
@@ -25,6 +29,28 @@ final class Overlay {
 			// Skip blocks that were mined since the last scan.
 			if (live.at(found.pos()) == Cell.of(found.ore())) {
 				Gizmos.cuboid(block(found.pos()), GizmoStyle.stroke(found.ore().color)).setAlwaysOnTop();
+			}
+		}
+	}
+
+	/** Outlines custom blocks and labels the nearest one of each kind with its distance. */
+	static void blocks(LiveGrid live, List<Scanner.Target> targets, Vec3 eye) {
+		Set<Block> labelled = new HashSet<>();
+		for (Scanner.Target target : targets) {
+			Pos p = target.pos();
+			BlockState state = live.state(p.x(), p.y(), p.z());
+			if (state == null || state.getBlock() != target.block()) {
+				continue;
+			}
+			int color = BlockIds.color(target.block());
+			Gizmos.cuboid(block(p), GizmoStyle.stroke(color)).setAlwaysOnTop();
+			// Targets are sorted by distance, so the first one of a kind is the closest.
+			if (labelled.add(target.block())) {
+				double distance = eye.distanceTo(center(p));
+				String text = target.block().getName().getString() + " " + Math.round(distance) + "m";
+				// Text is sized in world units, so grow it with distance to keep it readable.
+				float scale = (float) Math.max(0.25, distance * 0.08);
+				Gizmos.billboardTextOverBlock(text, block(p), 0, color, scale).setAlwaysOnTop();
 			}
 		}
 	}
