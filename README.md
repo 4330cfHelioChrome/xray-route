@@ -11,8 +11,9 @@ before you mine into them, and plans an efficient route to the ores you pick.
 - **Drop and lava warning** while X-ray is on: checks 5 blocks ahead (3 wide), including behind
   blocks you have not mined yet, and under your feet when you look down. Dangerous spots are red.
 - **Custom blocks**: outline any blocks you choose (chests, spawners, ...), with the name and distance
-  of the nearest one of each kind. Look at a block and press `N`, or type its id in
-  Settings > Custom blocks. They are found within the scan radius; the mining route covers ores only.
+  of the nearest one of each kind. Look at a block and press `N`, or pick from the grid in
+  Settings > Custom blocks: search by name or id, click an icon to select or deselect it (green check),
+  scroll with the mouse wheel. Opened outside a world, cells show letters instead of icons. They are found within the scan radius; the mining route covers ores only.
 - **Entity ESP**: `Z` gives players (aqua), hostile mobs (red) and passive mobs (green) a glow outline
   seen through walls. Choose the groups in Settings. Only entities the server sends to your client
   and that are within your entity render distance can be shown.
@@ -77,13 +78,13 @@ builds the newest version into `build/26.4.1/libs/`. For another one add `-Pmc=1
 ./build-all.sh
 ```
 
-Unit tests for the route planner and hazard detection: `./gradlew test`.
+Unit tests for the route planner, hazard detection and block search: `./gradlew test`.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `src/main/java/.../core` | Route planner and hazard detection, no Minecraft code |
+| `src/main/java/.../core` | Route planner, hazard detection and block search, no Minecraft code |
 | `src/main/java/.../` | Keys, scanning, drawing, settings |
 | `versions/*.properties` | Dependency versions for each Minecraft target |
 | `versions/src/*/` | The few calls that differ between Minecraft versions |
