@@ -19,6 +19,15 @@ public enum OreType {
 		this.color = color;
 	}
 
+	/** The block that represents this ore in menus. */
+	public String blockId() {
+		return switch (this) {
+			case QUARTZ -> "nether_quartz_ore";
+			case ANCIENT_DEBRIS -> "ancient_debris";
+			default -> name().toLowerCase(java.util.Locale.ROOT) + "_ore";
+		};
+	}
+
 	public String translationKey() {
 		return "xray-route.ore." + name().toLowerCase(java.util.Locale.ROOT);
 	}
