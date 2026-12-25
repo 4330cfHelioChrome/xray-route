@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="XrayRoute logo">
+	<rect width="512" height="512" rx="96" fill="#000"/>
+	<!-- See-through block, open where the route enters -->
+	<path d="M256 446 420.5 351V161L256 66 91.5 161V351" fill="none" stroke="#fff" stroke-width="28" stroke-linejoin="round" stroke-linecap="round"/>
+	<!-- Route -->
+	<path d="M168 402V344L240 302" fill="none" stroke="#fff" stroke-width="28" stroke-linejoin="round"/>
+	<circle cx="168" cy="402" r="27" fill="#fff"/>
+	<!-- Ore: three faces of a solid cube, separated from the route by a black edge -->
+	<path d="M256 150 346 202V306L256 358 166 306V202Z" fill="#000"/>
+	<g fill="#fff">
+		<path d="M256 166 329 208 256 250 183 208Z"/>
+		<path d="M176 220 249 262V346L176 304Z"/>
+		<path d="M336 220V304L263 346V262Z"/>
+	</g>
+</svg>
