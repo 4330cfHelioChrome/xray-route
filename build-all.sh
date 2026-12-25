@@ -2,7 +2,8 @@
 # Builds one jar per supported Minecraft version. Run Gradle with JDK 25; JDK 21 must also be installed.
 set -e
 cd "$(dirname "$0")"
-mkdir -p dist
+rm -rf dist
+mkdir dist
 for file in versions/*.properties; do
 	mc=$(basename "$file" .properties)
 	./gradlew clean build -Pmc="$mc"
