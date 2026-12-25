@@ -61,7 +61,7 @@ The in-game test was run on 1.21.11, 26.1.2, 26.2, 26.3 and 26.4.1, not on 26.1,
    - Linux: `~/.minecraft/mods`
 3. Put these files in it, each matching your Minecraft version:
    - [Fabric API](https://modrinth.com/mod/fabric-api) (required library)
-   - the `xray-route` jar
+   - the `xray-route` jar from [Releases](https://github.com/4330cfHelioChrome/xray-route/releases)
    - [Mod Menu](https://modrinth.com/mod/modmenu) (optional; adds a settings button in the mod list)
 4. Start the game with the Fabric profile.
 
@@ -98,6 +98,17 @@ starts a real client that plays through every feature and saves screenshots to
 `build/run/clientGameTest/screenshots/`. It needs a display; on a headless Linux machine use
 `SDL_VIDEO_FORCE_EGL=1 xvfb-run ./gradlew runClientGameTest`. GitHub Actions builds and unit-tests all
 versions on every push.
+
+## Release
+
+1. Set `mod_version` in `gradle.properties` and add a section for it to `CHANGELOG.md`.
+2. On GitHub open Actions > release > Run workflow, or push a matching tag:
+
+```bash
+git tag v1.1.1 && git push origin v1.1.1
+```
+
+GitHub then builds all jars and publishes them with the changelog section as release notes.
 
 ## Layout
 
