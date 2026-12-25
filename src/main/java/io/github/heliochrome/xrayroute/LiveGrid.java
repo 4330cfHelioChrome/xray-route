@@ -17,6 +17,12 @@ record LiveGrid(ClientLevel level) implements BlockGrid {
 
 	/** Null when the position is not loaded. */
 	BlockState state(int x, int y, int z) {
+		LevelChunkSection section = section(x, y, z);
+		return section == null ? null : section.getBlockState(x & 15, y & 15, z & 15);
+	}
+
+	/** The 16x16x16 section containing the position, or null when it is not loaded. */
+	LevelChunkSection section(int x, int y, int z) {
 		if (y < level.getMinY() || y > level.getMaxY()) {
 			return null;
 		}
@@ -24,7 +30,6 @@ record LiveGrid(ClientLevel level) implements BlockGrid {
 		if (chunk == null) {
 			return null;
 		}
-		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
-		return section.getBlockState(x & 15, y & 15, z & 15);
+		return chunk.getSection(chunk.getSectionIndex(y));
 	}
 }
