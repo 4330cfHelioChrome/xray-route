@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.2
+
+### Changed
+- Routes prefer ore on your level over climbing or descending.
+- The next vein shows how far up or down it is.
+- Drop and lava warnings are flat red plates on the ground instead of boxes that hide the view.
+- Coal outlines are lighter, so they can be seen in the dark.
+
+### Fixed
+- Routes going up could use a block as a step that they had already mined.
+- Planning a route while jumping or flying started it in mid-air.
+- The highlighted vein covered the view with a dark overlay.
+
 ## 1.1.1
 
 - New monochrome logo.
