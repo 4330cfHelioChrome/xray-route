@@ -32,17 +32,6 @@ final class BlockIds {
 		return blocks;
 	}
 
-	/** The first block id starting with the typed text, with or without the namespace. */
-	static Optional<String> complete(String typed) {
-		if (typed.isEmpty()) {
-			return Optional.empty();
-		}
-		return BuiltInRegistries.BLOCK.keySet().stream()
-				.map(Identifier::toString)
-				.filter(id -> id.startsWith(typed) || id.startsWith("minecraft:" + typed))
-				.min(java.util.Comparator.comparingInt(String::length).thenComparing(id -> id));
-	}
-
 	/** A bright outline color that stays the same for a block. */
 	static int color(Block block) {
 		float hue = Math.floorMod(id(block).hashCode(), 360) / 360f;
