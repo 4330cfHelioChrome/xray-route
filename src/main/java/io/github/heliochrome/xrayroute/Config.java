@@ -6,6 +6,7 @@ import io.github.heliochrome.xrayroute.core.OreType;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -19,15 +20,20 @@ public final class Config {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("xray-route.json");
 
-	public static final int[] RADII = {16, 32, 48, 64};
-	public static final int[] DROP_DEPTHS = {2, 3, 4, 6, 10};
-	public static final int[] VEIN_LIMITS = {5, 10, 20, 40};
+	static final int MIN_RADIUS = 8;
+	static final int MAX_RADIUS = 64;
+	static final int MIN_DROP = 2;
+	static final int MAX_DROP = 16;
+	static final int MAX_VEINS = 40;
 
 	public Set<OreType> ores = EnumSet.of(OreType.DIAMOND, OreType.IRON, OreType.GOLD, OreType.ANCIENT_DEBRIS);
 	public int radius = 32;
 	public boolean hazardWarning = true;
+	public boolean hazardSound = true;
 	public int dropDepth = 3;
 	public int maxVeins = 10;
+	/** Plan again when the player walks away from the route. */
+	public boolean autoReroute = true;
 	/** Extra block ids to outline, such as "minecraft:chest". */
 	public Set<String> blocks = new LinkedHashSet<>();
 	public boolean espPlayers = true;
@@ -59,26 +65,19 @@ public final class Config {
 			blocks = new LinkedHashSet<>();
 		}
 		blocks.remove(null);
-		radius = Math.clamp(radius, 8, 64);
-		dropDepth = Math.clamp(dropDepth, 2, 32);
-		maxVeins = Math.clamp(maxVeins, 1, 100);
+		radius = Math.clamp(radius, MIN_RADIUS, MAX_RADIUS);
+		dropDepth = Math.clamp(dropDepth, MIN_DROP, MAX_DROP);
+		maxVeins = Math.clamp(maxVeins, 1, MAX_VEINS);
 	}
 
 	public void save() {
 		try {
-			Files.writeString(FILE, GSON.toJson(this));
+			// Replace the file in one step, so a crash while writing cannot leave half a file.
+			Path temporary = FILE.resolveSibling(FILE.getFileName() + ".tmp");
+			Files.writeString(temporary, GSON.toJson(this));
+			Files.move(temporary, FILE, StandardCopyOption.REPLACE_EXISTING);
 		} catch (IOException e) {
 			LOG.warn("Could not write {}", FILE, e);
 		}
-	}
-
-	/** The next preset after {@code current}, wrapping around. */
-	public static int next(int[] presets, int current) {
-		for (int value : presets) {
-			if (value > current) {
-				return value;
-			}
-		}
-		return presets[0];
 	}
 }
