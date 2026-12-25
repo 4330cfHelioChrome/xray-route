@@ -11,6 +11,7 @@ import java.util.Set;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /** Copies the area around the player a slice per tick, so large radii do not freeze the game. */
 final class Scanner {
@@ -27,60 +28,79 @@ final class Scanner {
 	private static final int MAX_HIGHLIGHTS = 512;
 
 	private Snapshot pending;
+	/** Next cell to copy, always the start of a row along x. */
 	private int cursor;
+	private Set<OreType> wantedOres = Set.of();
 	private Set<Block> wantedBlocks = Set.of();
+	private List<Found> ores = new ArrayList<>();
 	private List<Target> targets = new ArrayList<>();
 
 	void reset() {
 		pending = null;
-		cursor = 0;
 	}
 
 	boolean isRunning() {
 		return pending != null;
 	}
 
-	void start(Pos center, int radius, Set<Block> blocks) {
+	void start(Pos center, int radius, Set<OreType> oreTypes, Set<Block> blocks) {
+		wantedOres = Set.copyOf(oreTypes);
 		wantedBlocks = blocks;
+		ores = new ArrayList<>();
 		targets = new ArrayList<>();
 		pending = new Snapshot(center, radius);
 		cursor = 0;
 	}
 
 	/** Returns the result on the tick the scan finishes, otherwise null. */
-	Result tick(ClientLevel level, Set<OreType> wanted) {
+	Result tick(ClientLevel level) {
 		if (pending == null) {
 			return null;
 		}
 		LiveGrid live = new LiveGrid(level);
 		int end = Math.min(cursor + CELLS_PER_TICK, pending.volume());
-		for (; cursor < end; cursor++) {
-			Pos p = pending.position(cursor);
-			BlockState state = live.state(p.x(), p.y(), p.z());
-			if (state == null) {
-				pending.set(p, Cell.UNBREAKABLE);
-				continue;
-			}
-			pending.set(p, io.github.heliochrome.xrayroute.Blocks.classify(level, state));
-			if (wantedBlocks.contains(state.getBlock())) {
-				targets.add(new Target(p, state.getBlock()));
-			}
+		while (cursor < end) {
+			copyRow(live, cursor);
+			cursor += pending.size;
 		}
 		if (cursor < pending.volume()) {
 			return null;
 		}
 		Snapshot done = pending;
 		pending = null;
-		List<Found> ores = new ArrayList<>();
-		for (int i = 0; i < done.volume(); i++) {
-			byte cell = done.get(i);
-			if (Cell.isOre(cell) && wanted.contains(Cell.oreOf(cell))) {
-				ores.add(new Found(done.position(i), Cell.oreOf(cell)));
-			}
-		}
 		ores.sort(Comparator.comparingLong(f -> distanceSquared(f.pos(), done.center)));
 		targets.sort(Comparator.comparingLong(t -> distanceSquared(t.pos(), done.center)));
 		return new Result(done, nearest(ores), nearest(targets));
+	}
+
+	/** Copies one row along x, looking each chunk section up only once. */
+	private void copyRow(LiveGrid live, int start) {
+		Pos first = pending.position(start);
+		LevelChunkSection section = null;
+		boolean empty = false;
+		for (int i = 0; i < pending.size; i++) {
+			int x = first.x() + i;
+			if (i == 0 || (x & 15) == 0) {
+				section = live.section(x, first.y(), first.z());
+				empty = section != null && section.hasOnlyAir();
+			}
+			if (empty) {
+				continue; // new snapshots are filled with air
+			}
+			if (section == null) {
+				pending.set(start + i, Cell.UNBREAKABLE);
+				continue;
+			}
+			BlockState state = section.getBlockState(x & 15, first.y() & 15, first.z() & 15);
+			byte cell = Blocks.classify(live.level(), state);
+			pending.set(start + i, cell);
+			if (Cell.isOre(cell) && wantedOres.contains(Cell.oreOf(cell))) {
+				ores.add(new Found(first.add(i, 0, 0), Cell.oreOf(cell)));
+			}
+			if (wantedBlocks.contains(state.getBlock())) {
+				targets.add(new Target(first.add(i, 0, 0), state.getBlock()));
+			}
+		}
 	}
 
 	private static <T> List<T> nearest(List<T> sorted) {
