@@ -131,7 +131,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 			updateHazards(player);
 		}
 		LiveGrid live = new LiveGrid(level);
-		if (route.tick(live, feet(player), config.autoReroute)) {
+		if (route.tick(live, feet(player), config.autoReroute && player.onGround())) {
 			scanNow();
 		}
 		try (var ignored = client.collectPerTickGizmos()) {
