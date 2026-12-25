@@ -2,14 +2,9 @@ package io.github.heliochrome.xrayroute;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.heliochrome.xrayroute.compat.Compat;
-import io.github.heliochrome.xrayroute.core.Cell;
 import io.github.heliochrome.xrayroute.core.HazardDetector;
 import io.github.heliochrome.xrayroute.core.Pos;
-import io.github.heliochrome.xrayroute.core.RoutePlanner;
-import io.github.heliochrome.xrayroute.core.Snapshot;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.KeyMapping;
@@ -20,6 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -27,6 +23,8 @@ import net.minecraft.world.phys.HitResult;
 public final class XrayRouteClient implements ClientModInitializer {
 	private static final int RESCAN_TICKS = 40;
 	private static final int HAZARD_DISTANCE = 5;
+	/** Hazard checks (every 4 ticks) before another warning, so it does not repeat while turning. */
+	private static final int HAZARD_COOLDOWN = 8;
 
 	private static Config config;
 	private static XrayRouteClient instance;
@@ -37,17 +35,36 @@ public final class XrayRouteClient implements ClientModInitializer {
 	private List<Scanner.Found> ores = List.of();
 	private List<Scanner.Target> targets = List.of();
 	private List<HazardDetector.Hazard> hazards = List.of();
-	private List<RoutePlanner.Leg> route = new ArrayList<>();
-	private boolean routeRequested;
-	private CompletableFuture<List<RoutePlanner.Leg>> planning;
+	private final RouteGuide route = new RouteGuide(this::message);
 	private int ticksSinceScan = RESCAN_TICKS;
 	private int ticks;
+	private int hazardCooldown;
 
 	private KeyMapping toggleKey;
 	private KeyMapping routeKey;
 	private KeyMapping settingsKey;
 	private KeyMapping espKey;
 	private KeyMapping addBlockKey;
+
+	static XrayRouteClient instance() {
+		return instance;
+	}
+
+	List<Scanner.Found> ores() {
+		return ores;
+	}
+
+	List<Scanner.Target> targets() {
+		return targets;
+	}
+
+	List<HazardDetector.Hazard> hazards() {
+		return hazards;
+	}
+
+	RouteGuide route() {
+		return route;
+	}
 
 	static Config config() {
 		return config;
@@ -90,11 +107,11 @@ public final class XrayRouteClient implements ClientModInitializer {
 		}
 		while (toggleKey.consumeClick()) {
 			enabled = !enabled;
-			message(player, Component.translatable(enabled ? "xray-route.on" : "xray-route.off"));
+			message(Component.translatable(enabled ? "xray-route.on" : "xray-route.off"));
 			ticksSinceScan = RESCAN_TICKS;
 		}
 		while (espKey.consumeClick()) {
-			message(player, Component.translatable(EntityEsp.toggle() ? "xray-route.esp.on" : "xray-route.esp.off"));
+			message(Component.translatable(EntityEsp.toggle() ? "xray-route.esp.on" : "xray-route.esp.off"));
 		}
 		while (addBlockKey.consumeClick()) {
 			toggleLookedAtBlock(client, player);
@@ -103,10 +120,9 @@ public final class XrayRouteClient implements ClientModInitializer {
 			Compat.setScreen(client, new ConfigScreen(null));
 		}
 		while (routeKey.consumeClick()) {
-			toggleRoute(player);
+			toggleRoute();
 		}
 		scan(player);
-		finishPlanning(player);
 		if (!enabled) {
 			hazards = List.of();
 			return;
@@ -115,12 +131,14 @@ public final class XrayRouteClient implements ClientModInitializer {
 			updateHazards(player);
 		}
 		LiveGrid live = new LiveGrid(level);
-		route.removeIf(leg -> leg.vein().stream().noneMatch(p -> live.at(p) == Cell.of(leg.ore())));
+		if (route.tick(live, feet(player), config.autoReroute)) {
+			scanNow();
+		}
 		try (var ignored = client.collectPerTickGizmos()) {
 			Overlay.ores(live, ores);
 			Overlay.blocks(live, targets, player.getEyePosition());
 			Overlay.hazards(hazards);
-			Overlay.route(route);
+			Overlay.route(live, route.tracker(), player.getEyePosition());
 		}
 	}
 
@@ -129,15 +147,13 @@ public final class XrayRouteClient implements ClientModInitializer {
 		ores = List.of();
 		targets = List.of();
 		hazards = List.of();
-		route = new ArrayList<>();
-		routeRequested = false;
-		planning = null;
+		route.clear();
 		ticksSinceScan = RESCAN_TICKS;
 	}
 
 	private void toggleLookedAtBlock(Minecraft client, LocalPlayer player) {
 		if (!(client.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
-			message(player, Component.translatable("xray-route.blocks.noTarget"));
+			message(Component.translatable("xray-route.blocks.noTarget"));
 			return;
 		}
 		Block block = level.getBlockState(hit.getBlockPos()).getBlock();
@@ -148,21 +164,27 @@ public final class XrayRouteClient implements ClientModInitializer {
 			enabled = true;
 		}
 		settingsChanged();
-		message(player, Component.translatable(added ? "xray-route.blocks.added" : "xray-route.blocks.removed",
+		message(Component.translatable(added ? "xray-route.blocks.added" : "xray-route.blocks.removed",
 				block.getName()));
 	}
 
-	private void toggleRoute(LocalPlayer player) {
-		if (!route.isEmpty()) {
-			route = new ArrayList<>();
-			message(player, Component.translatable("xray-route.route.cleared"));
-		} else if (!routeRequested && planning == null) {
+	private void toggleRoute() {
+		if (route.isActive()) {
+			route.clear();
+			message(Component.translatable("xray-route.route.cleared"));
+		} else if (config.ores.isEmpty()) {
+			message(Component.translatable("xray-route.route.noOres"));
+		} else {
 			enabled = true;
-			routeRequested = true;
-			scanner.reset(); // plan from a scan centred on where the player stands now
-			ticksSinceScan = RESCAN_TICKS;
-			message(player, Component.translatable("xray-route.route.planning"));
+			route.request();
+			scanNow();
 		}
+	}
+
+	/** Restarts the scan centred on where the player stands now. */
+	private void scanNow() {
+		scanner.reset();
+		ticksSinceScan = RESCAN_TICKS;
 	}
 
 	private void scan(LocalPlayer player) {
@@ -173,48 +195,35 @@ public final class XrayRouteClient implements ClientModInitializer {
 			if (++ticksSinceScan < RESCAN_TICKS) {
 				return;
 			}
-			scanner.start(feet(player), config.radius, BlockIds.resolve(config.blocks));
+			scanner.start(feet(player), config.radius, config.ores, BlockIds.resolve(config.blocks));
 		}
-		Scanner.Result result = scanner.tick(level, config.ores);
+		Scanner.Result result = scanner.tick(level);
 		if (result == null) {
 			return;
 		}
 		ticksSinceScan = 0;
 		ores = result.ores();
 		targets = result.blocks();
-		if (routeRequested) {
-			routeRequested = false;
-			Snapshot snapshot = result.snapshot();
-			var wanted = java.util.Set.copyOf(config.ores);
-			int maxVeins = config.maxVeins;
-			planning = CompletableFuture.supplyAsync(
-					() -> RoutePlanner.plan(snapshot, snapshot.center, wanted, maxVeins));
-		}
-	}
-
-	private void finishPlanning(LocalPlayer player) {
-		if (planning == null || !planning.isDone()) {
-			return;
-		}
-		route = new ArrayList<>(planning.join());
-		planning = null;
-		int blocks = route.stream().mapToInt(leg -> leg.vein().size()).sum();
-		message(player, route.isEmpty()
-				? Component.translatable("xray-route.route.none")
-				: Component.translatable("xray-route.route.ready", route.size(), blocks));
+		route.onScan(result.snapshot(), config.ores, config.maxVeins);
 	}
 
 	private void updateHazards(LocalPlayer player) {
-		if (!config.hazardWarning) {
+		// Falling is no danger while flying.
+		if (!config.hazardWarning || player.getAbilities().flying || player.isFallFlying()) {
 			hazards = List.of();
 			return;
 		}
 		Direction facing = player.getDirection();
 		List<HazardDetector.Hazard> found = HazardDetector.find(new LiveGrid(level), feet(player),
 				facing.getStepX(), facing.getStepZ(), HAZARD_DISTANCE, config.dropDepth, player.getXRot() > 50);
-		if (hazards.isEmpty() && !found.isEmpty()) {
+		hazardCooldown--;
+		if (hazards.isEmpty() && !found.isEmpty() && hazardCooldown <= 0) {
+			hazardCooldown = HAZARD_COOLDOWN;
 			boolean lava = found.stream().anyMatch(h -> h.type() == HazardDetector.Type.LAVA);
-			message(player, Component.translatable(lava ? "xray-route.warning.lava" : "xray-route.warning.drop"));
+			message(Component.translatable(lava ? "xray-route.warning.lava" : "xray-route.warning.drop"));
+			if (config.hazardSound) {
+				player.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 0.6f, lava ? 0.6f : 0.9f);
+			}
 		}
 		hazards = found;
 	}
@@ -225,7 +234,10 @@ public final class XrayRouteClient implements ClientModInitializer {
 		return new Pos(p.getX(), p.getY(), p.getZ());
 	}
 
-	private static void message(LocalPlayer player, Component text) {
-		Compat.overlayMessage(player, text);
+	private void message(Component text) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null) {
+			Compat.overlayMessage(player, text);
+		}
 	}
 }
