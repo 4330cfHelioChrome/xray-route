@@ -98,4 +98,40 @@ class RoutePlannerTest {
 		assertEquals(IRON, s.at(new Pos(5, 0, 0)));
 		assertEquals(Cell.SOLID, s.at(new Pos(2, 0, 0)));
 	}
+
+	@Test
+	void goesAroundGravelStacks() {
+		Snapshot s = TestWorld.stone();
+		s.set(new Pos(6, 0, 0), IRON);
+		TestWorld.fill(s, 3, 1, 0, 3, 6, 0, Cell.FALLING);
+		assertFalse(plan(s).get(0).path().contains(new Pos(3, 0, 0)));
+	}
+
+	@Test
+	void everyStepHasAFloor() {
+		Snapshot s = TestWorld.stone();
+		java.util.Random random = new java.util.Random(7);
+		for (int i = 0; i < 600; i++) {
+			Pos p = new Pos(random.nextInt(15) - 7, random.nextInt(15) - 7, random.nextInt(15) - 7);
+			s.set(p, random.nextInt(4) == 0 ? IRON : Cell.AIR);
+		}
+		s.set(ORIGIN, Cell.AIR);
+		List<RoutePlanner.Leg> legs = plan(s);
+		assertTrue(legs.size() > 3);
+		for (Pos p : legs.get(0).path().subList(1, legs.get(0).path().size())) {
+			assertTrue(Cell.supports(s.at(p.down())), p.toString());
+		}
+	}
+
+	@Test
+	void largestRadiusPlansQuickly() {
+		Snapshot s = new Snapshot(ORIGIN, 64);
+		TestWorld.fill(s, -64, -64, -64, 64, 64, 64, Cell.SOLID);
+		java.util.Random random = new java.util.Random(1);
+		for (int i = 0; i < 500; i++) {
+			s.set(new Pos(random.nextInt(127) - 63, random.nextInt(127) - 63, random.nextInt(127) - 63), IRON);
+		}
+		org.junit.jupiter.api.Assertions.assertTimeout(java.time.Duration.ofSeconds(5),
+				() -> assertEquals(40, RoutePlanner.plan(s, ORIGIN, Set.of(OreType.IRON), 40).size()));
+	}
 }
