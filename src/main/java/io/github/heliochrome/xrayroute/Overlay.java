@@ -15,6 +15,7 @@ import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Draws through walls with the vanilla gizmo renderer. Call inside a gizmo collector. */
@@ -57,7 +58,10 @@ final class Overlay {
 
 	static void hazards(List<HazardDetector.Hazard> hazards) {
 		for (HazardDetector.Hazard hazard : hazards) {
-			Gizmos.cuboid(block(hazard.pos()), GizmoStyle.strokeAndFill(HAZARD_STROKE, 3f, HAZARD_FILL)).setAlwaysOnTop();
+			// A flat plate on the ground; full boxes would hide what is ahead.
+			Pos p = hazard.pos();
+			AABB plate = new AABB(p.x(), p.y(), p.z(), p.x() + 1, p.y() + 0.05, p.z() + 1);
+			Gizmos.cuboid(plate, GizmoStyle.strokeAndFill(HAZARD_STROKE, 3f, HAZARD_FILL)).setAlwaysOnTop();
 		}
 	}
 
@@ -76,16 +80,23 @@ final class Overlay {
 				continue; // not loaded at the moment
 			}
 			if (next) {
-				GizmoStyle style = GizmoStyle.strokeAndFill(TARGET_COLOR, 3f, leg.ore().color & 0x60FFFFFF);
+				// No fill: the faces of a large vein add up to an opaque curtain in front of the player.
+				GizmoStyle style = GizmoStyle.stroke(TARGET_COLOR, 3f);
 				left.forEach(p -> Gizmos.cuboid(block(p), style).setAlwaysOnTop());
 			}
 			String text = next
 					? Component.translatable(leg.ore().translationKey()).getString() + " x" + left.size() + " "
-							+ Math.round(eye.distanceTo(center(left.get(0)))) + "m"
+							+ Math.round(eye.distanceTo(center(left.get(0)))) + "m" + heightHint(left.get(0), eye)
 					: Integer.toString(n + 1);
 			Pos top = left.stream().max(Comparator.comparingInt(Pos::y)).orElseThrow();
 			label(text, top, TARGET_COLOR, eye);
 		}
+	}
+
+	/** How far above or below the player's feet the ore is, as it is hard to judge through stone. */
+	private static String heightHint(Pos ore, Vec3 eye) {
+		int difference = ore.y() - (int) Math.floor(eye.y - 1.5);
+		return difference == 0 ? "" : difference > 0 ? " (" + difference + " up)" : " (" + -difference + " down)";
 	}
 
 	/** Text is sized in world units, so it grows with distance to stay readable. */
