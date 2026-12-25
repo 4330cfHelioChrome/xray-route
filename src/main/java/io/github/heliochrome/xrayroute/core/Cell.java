@@ -7,7 +7,9 @@ public final class Cell {
 	public static final byte LAVA = 2;
 	public static final byte WATER = 3;
 	public static final byte UNBREAKABLE = 4;
-	public static final byte ORE = 5;
+	/** Gravel, sand and other blocks that fall when the block below is mined. */
+	public static final byte FALLING = 5;
+	public static final byte ORE = 6;
 
 	private Cell() {
 	}
@@ -25,6 +27,6 @@ public final class Cell {
 	}
 
 	public static boolean supports(byte cell) {
-		return cell == SOLID || cell == UNBREAKABLE || isOre(cell);
+		return cell == SOLID || cell == UNBREAKABLE || cell == FALLING || isOre(cell);
 	}
 }
