@@ -1,0 +1,41 @@
+name: release
+
+# Publishes the version in gradle.properties: push a tag such as v1.1.1, or use "Run workflow".
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version and write release notes
+        run: |
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match mod_version $version"
+            exit 1
+          fi
+          .github/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # The last one runs Gradle; 21 compiles the 1.21.11 build.
+          java-version: |
+            21
+            25
+      - run: ./build-all.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v$VERSION" dist/*.jar
+          --target "$GITHUB_SHA" --title "XrayRoute $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
