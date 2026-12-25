@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- New monochrome logo.
+- Released under the MIT license.
+
 ## 1.1.0
 
 ### Added
