@@ -5,212 +5,281 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.PriorityQueue;
 import java.util.Set;
 
 /**
  * Plans a walkable mining route through ore veins. From the current position it repeatedly picks
- * the vein with the best "ore blocks per mining cost" ratio (Dijkstra over the block grid).
+ * the vein with the best "ore blocks per effort" ratio (Dijkstra over the block grid).
+ *
+ * <p>Works on cell indices and reuses its arrays, because a radius of 64 means two million cells.
  */
 public final class RoutePlanner {
 	/** Feet positions from the previous stop to this vein, and the vein's ore blocks. */
 	public record Leg(List<Pos> path, List<Pos> vein, OreType ore) {
 	}
 
-	private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-	private static final Pos[] NEIGHBORS = {
-			new Pos(1, 0, 0), new Pos(-1, 0, 0), new Pos(0, 1, 0),
-			new Pos(0, -1, 0), new Pos(0, 0, 1), new Pos(0, 0, -1)};
 	private static final int MINE_COST = 2;
 	private static final int WATER_COST = 3;
+	/** Longer stacks of falling blocks are not counted further, which bounds the cost of a step. */
+	private static final int MAX_FALLING = 6;
+	private static final int BLOCKED = -1;
+	/** Power of two above the highest step cost: 1 + 3 cells * MINE_COST * (1 + MAX_FALLING) = 43. */
+	private static final int BUCKETS = 64;
 	/** Added to the leg cost so that a single adjacent block does not always beat a big vein. */
 	private static final int SCORE_BIAS = 4;
 
-	private RoutePlanner() {
+	private final Snapshot world;
+	private final int size;
+	/** Index distance to the block one up. */
+	private final int up;
+	/** Effort to empty each cell, or {@link #BLOCKED}. Cells become 0 once the route mines them. */
+	private final byte[] effort;
+	/** Whether a cell can be stood on; cleared once the route mines it. */
+	private final boolean[] solid;
+	private final int[] cost;
+	private final int[] previous;
+	private final int[] veinAt;
+	private final IntQueue[] buckets = new IntQueue[BUCKETS];
+
+	private RoutePlanner(Snapshot world) {
+		this.world = world;
+		size = world.size;
+		up = size * size;
+		int volume = world.volume();
+		effort = new byte[volume];
+		solid = new boolean[volume];
+		cost = new int[volume];
+		previous = new int[volume];
+		veinAt = new int[volume];
+		for (int i = 0; i < BUCKETS; i++) {
+			buckets[i] = new IntQueue();
+		}
+		computeEffort();
 	}
 
 	public static List<Leg> plan(Snapshot world, Pos start, Set<OreType> wanted, int maxVeins) {
-		Snapshot grid = world.copy();
-		List<List<Pos>> veins = findVeins(grid, wanted);
+		int from = world.index(start.x(), start.y(), start.z());
+		List<int[]> veins = findVeins(world, wanted);
+		if (from < 0 || veins.isEmpty()) {
+			return List.of();
+		}
+		return new RoutePlanner(world).run(from, veins, maxVeins);
+	}
+
+	private List<Leg> run(int from, List<int[]> veins, int maxVeins) {
 		List<Leg> legs = new ArrayList<>();
-		Pos from = start;
 		while (legs.size() < maxVeins && !veins.isEmpty()) {
-			Leg leg = bestLeg(grid, from, veins);
-			if (leg == null) {
+			int end = search(from, veins);
+			if (end < 0) {
 				break;
 			}
-			legs.add(leg);
-			veins.remove(leg.vein());
-			// Everything on the way is now mined, which makes later legs cheaper.
-			for (Pos p : leg.path()) {
-				grid.set(p, Cell.AIR);
-				grid.set(p.up(), Cell.AIR);
+			int[] vein = veins.remove(veinAt[end] - 1);
+			List<Pos> path = new ArrayList<>();
+			for (int i = end; i >= 0; i = previous[i]) {
+				path.add(world.position(i));
+				// Everything on the way is now mined, which makes later legs cheaper.
+				mine(i);
+				mine(i + up);
 			}
-			leg.vein().forEach(p -> grid.set(p, Cell.AIR));
-			from = leg.path().get(leg.path().size() - 1);
+			Collections.reverse(path);
+			List<Pos> blocks = new ArrayList<>();
+			for (int i : vein) {
+				blocks.add(world.position(i));
+				mine(i);
+			}
+			legs.add(new Leg(path, blocks, Cell.oreOf(world.get(vein[0]))));
+			// Mining the vein may have removed the floor: continue from where the player lands.
+			from = end;
+			while (from - up >= 0 && !solid[from - up] && effort[from - up] == 0) {
+				from -= up;
+			}
 		}
 		return legs;
 	}
 
 	/** Groups touching (including diagonally) blocks of the same ore. */
-	static List<List<Pos>> findVeins(Snapshot grid, Set<OreType> wanted) {
-		List<List<Pos>> veins = new ArrayList<>();
+	private static List<int[]> findVeins(Snapshot grid, Set<OreType> wanted) {
+		List<int[]> veins = new ArrayList<>();
 		boolean[] seen = new boolean[grid.volume()];
-		for (int i = 0; i < grid.volume(); i++) {
-			byte cell = grid.get(i);
-			if (seen[i] || !Cell.isOre(cell) || !wanted.contains(Cell.oreOf(cell))) {
+		for (int start = 0; start < grid.volume(); start++) {
+			byte cell = grid.get(start);
+			if (!Cell.isOre(cell) || seen[start] || !wanted.contains(Cell.oreOf(cell))) {
 				continue;
 			}
-			seen[i] = true;
-			List<Pos> vein = new ArrayList<>();
-			ArrayDeque<Pos> queue = new ArrayDeque<>(List.of(grid.position(i)));
+			seen[start] = true;
+			List<Integer> vein = new ArrayList<>();
+			ArrayDeque<Integer> queue = new ArrayDeque<>(List.of(start));
 			while (!queue.isEmpty()) {
-				Pos p = queue.poll();
-				vein.add(p);
+				int i = queue.poll();
+				vein.add(i);
+				Pos p = grid.position(i);
 				for (int dx = -1; dx <= 1; dx++) {
 					for (int dy = -1; dy <= 1; dy++) {
 						for (int dz = -1; dz <= 1; dz++) {
-							Pos n = p.add(dx, dy, dz);
-							int j = grid.index(n.x(), n.y(), n.z());
+							int j = grid.index(p.x() + dx, p.y() + dy, p.z() + dz);
 							if (j >= 0 && !seen[j] && grid.get(j) == cell) {
 								seen[j] = true;
-								queue.add(n);
+								queue.add(j);
 							}
 						}
 					}
 				}
 			}
-			veins.add(vein);
+			veins.add(vein.stream().mapToInt(Integer::intValue).toArray());
 		}
 		return veins;
 	}
 
-	private static Leg bestLeg(Snapshot grid, Pos start, List<List<Pos>> veins) {
-		int startIndex = grid.index(start.x(), start.y(), start.z());
-		if (startIndex < 0) {
-			return null;
-		}
-		// veinAt[i] = 1 + number of the vein that can be mined while standing at i.
-		int[] veinAt = new int[grid.volume()];
-		int largest = 0;
-		for (int v = 0; v < veins.size(); v++) {
-			List<Pos> vein = veins.get(v);
-			largest = Math.max(largest, vein.size());
-			for (Pos ore : vein) {
-				if (touchesLava(grid, ore)) {
-					continue;
-				}
-				for (Pos n : NEIGHBORS) {
-					Pos side = ore.add(n.x(), n.y(), n.z());
-					mark(grid, veinAt, side, v);
-					mark(grid, veinAt, side.down(), v); // ore next to the head
-				}
+	private void computeEffort() {
+		// From the top down, so the stack of falling blocks above each cell is known.
+		int[] falling = new int[up];
+		for (int i = world.volume() - 1; i >= 0; i--) {
+			byte cell = world.get(i);
+			int column = i % up;
+			solid[i] = Cell.supports(cell);
+			// The outermost layer is off limits: what lies behind it is unknown.
+			if (onBorder(i) || cell == Cell.UNBREAKABLE || cell == Cell.LAVA || touchesLava(i)) {
+				effort[i] = BLOCKED;
+			} else if (cell == Cell.AIR) {
+				effort[i] = 0;
+			} else if (cell == Cell.WATER) {
+				effort[i] = WATER_COST;
+			} else {
+				effort[i] = (byte) (MINE_COST * (1 + falling[column]));
 			}
+			falling[column] = cell == Cell.FALLING ? Math.min(falling[column] + 1, MAX_FALLING) : 0;
 		}
-
-		int[] cost = new int[grid.volume()];
-		int[] previous = new int[grid.volume()];
-		Arrays.fill(cost, Integer.MAX_VALUE);
-		cost[startIndex] = 0;
-		previous[startIndex] = -1;
-		PriorityQueue<long[]> queue = new PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]));
-		queue.add(new long[] {0, startIndex});
-		double bestScore = 0;
-		int bestEnd = -1;
-		int bestVein = -1;
-
-		while (!queue.isEmpty()) {
-			long[] head = queue.poll();
-			int c = (int) head[0];
-			int i = (int) head[1];
-			if (c > cost[i]) {
-				continue;
-			}
-			// No vein further away can beat the best one found.
-			if ((double) largest / (c + SCORE_BIAS) <= bestScore) {
-				break;
-			}
-			if (veinAt[i] > 0) {
-				double score = (double) veins.get(veinAt[i] - 1).size() / (c + SCORE_BIAS);
-				if (score > bestScore) {
-					bestScore = score;
-					bestEnd = i;
-					bestVein = veinAt[i] - 1;
-				}
-			}
-			Pos p = grid.position(i);
-			for (int[] d : DIRS) {
-				for (int dy = -1; dy <= 1; dy++) {
-					Pos q = p.add(d[0], dy, d[1]);
-					int step = stepCost(grid, p, q);
-					if (step < 0) {
-						continue;
-					}
-					int j = grid.index(q.x(), q.y(), q.z());
-					if (j >= 0 && c + step < cost[j]) {
-						cost[j] = c + step;
-						previous[j] = i;
-						queue.add(new long[] {c + step, j});
-					}
-				}
-			}
-		}
-		if (bestEnd < 0) {
-			return null;
-		}
-		List<Pos> path = new ArrayList<>();
-		for (int i = bestEnd; i >= 0; i = previous[i]) {
-			path.add(grid.position(i));
-		}
-		Collections.reverse(path);
-		List<Pos> vein = veins.get(bestVein);
-		return new Leg(path, vein, Cell.oreOf(grid.at(vein.get(0))));
 	}
 
-	private static void mark(Snapshot grid, int[] veinAt, Pos pos, int vein) {
-		int i = grid.index(pos.x(), pos.y(), pos.z());
+	private boolean onBorder(int i) {
+		int x = i % size;
+		int z = i / size % size;
+		int y = i / up;
+		return x == 0 || y == 0 || z == 0 || x == size - 1 || y == size - 1 || z == size - 1;
+	}
+
+	private boolean touchesLava(int i) {
+		return world.get(i + 1) == Cell.LAVA || world.get(i - 1) == Cell.LAVA
+				|| world.get(i + size) == Cell.LAVA || world.get(i - size) == Cell.LAVA
+				|| world.get(i + up) == Cell.LAVA || world.get(i - up) == Cell.LAVA;
+	}
+
+	private void mine(int i) {
+		if (effort[i] > 0 && world.get(i) != Cell.WATER) {
+			effort[i] = 0;
+			solid[i] = false;
+		}
+	}
+
+	/** Returns where to stand for the best vein, with {@code previous} leading back, or -1. */
+	private int search(int start, List<int[]> veins) {
+		int largest = markVeins(veins);
+		Arrays.fill(cost, Integer.MAX_VALUE);
+		for (IntQueue bucket : buckets) {
+			bucket.clear();
+		}
+		cost[start] = 0;
+		previous[start] = -1;
+		buckets[0].add(start);
+		int queued = 1;
+		double bestScore = 0;
+		int best = -1;
+		int[] directions = {1, -1, size, -size};
+
+		// Step costs are small integers, so buckets of equal cost replace a priority queue.
+		// Stop once no vein further away can beat the best one found.
+		for (int c = 0; queued > 0 && (double) largest / (c + SCORE_BIAS) > bestScore; c++) {
+			IntQueue bucket = buckets[c % BUCKETS];
+			for (int n = 0; n < bucket.length; n++) {
+				int i = bucket.items[n];
+				queued--;
+				if (cost[i] != c) {
+					continue; // reached more cheaply in the meantime
+				}
+				if (veinAt[i] > 0) {
+					double score = (double) veins.get(veinAt[i] - 1).length / (c + SCORE_BIAS);
+					if (score > bestScore) {
+						bestScore = score;
+						best = i;
+					}
+				}
+				for (int direction : directions) {
+					for (int dy = -up; dy <= up; dy += up) {
+						int j = i + direction + dy;
+						int step = stepCost(i, j, dy);
+						if (step > 0 && c + step < cost[j]) {
+							cost[j] = c + step;
+							previous[j] = i;
+							buckets[(c + step) % BUCKETS].add(j);
+							queued++;
+						}
+					}
+				}
+			}
+			bucket.clear();
+		}
+		return best;
+	}
+
+	/** Fills {@code veinAt} with 1 + the vein in reach of each standing position; returns the largest size. */
+	private int markVeins(List<int[]> veins) {
+		Arrays.fill(veinAt, 0);
+		int largest = 0;
+		for (int v = 0; v < veins.size(); v++) {
+			largest = Math.max(largest, veins.get(v).length);
+			for (int ore : veins.get(v)) {
+				if (effort[ore] == BLOCKED) {
+					continue; // at the edge of the scan or next to lava
+				}
+				for (int side : new int[] {1, -1, size, -size, up, -up}) {
+					mark(ore + side, v);
+					mark(ore + side - up, v); // ore next to the head
+				}
+			}
+		}
+		return largest;
+	}
+
+	private void mark(int i, int vein) {
 		if (i >= 0 && veinAt[i] == 0) {
 			veinAt[i] = vein + 1;
 		}
 	}
 
-	private static boolean touchesLava(BlockGrid grid, Pos pos) {
-		for (Pos n : NEIGHBORS) {
-			if (grid.at(pos.x() + n.x(), pos.y() + n.y(), pos.z() + n.z()) == Cell.LAVA) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** Cost of walking from p to the horizontally adjacent q (at most 1 up or down), or -1. */
-	private static int stepCost(Snapshot grid, Pos p, Pos q) {
-		// Outside the scanned cube nothing is known, so it cannot be stood on.
-		if (grid.index(q.x(), q.y() - 1, q.z()) < 0) {
+	/** Cost of walking from i to the horizontally adjacent j (dy blocks up or down), or -1. */
+	private int stepCost(int i, int j, int dy) {
+		// Border cells are blocked, so once j is known to be free its neighbours are inside the cube.
+		if (j < 0 || j >= effort.length || effort[j] == BLOCKED || effort[j + up] == BLOCKED) {
 			return -1;
 		}
-		byte floor = grid.at(q.down());
-		byte feet = grid.at(q);
-		if (!Cell.supports(floor) && feet != Cell.WATER) {
+		if (!solid[j - up] && world.get(j) != Cell.WATER) {
 			return -1;
 		}
-		int cost = 1;
-		// Cells the player has to pass through; stairs need one more block of head room.
-		Pos extra = q.y() > p.y() ? p.add(0, 2, 0) : q.y() < p.y() ? q.add(0, 2, 0) : null;
-		for (Pos cell : new Pos[] {q, q.up(), extra}) {
-			if (cell == null) {
-				continue;
-			}
-			byte type = grid.at(cell);
-			if (type == Cell.UNBREAKABLE || type == Cell.LAVA || touchesLava(grid, cell)) {
+		int total = 1 + effort[j] + effort[j + up];
+		if (dy != 0) {
+			// Stairs need one more block of head room.
+			int extra = effort[(dy > 0 ? i : j) + 2 * up];
+			if (extra == BLOCKED) {
 				return -1;
 			}
-			if (type == Cell.WATER) {
-				cost += WATER_COST;
-			} else if (type != Cell.AIR) {
-				cost += MINE_COST;
-			}
+			total += extra;
 		}
-		return cost;
+		return total;
+	}
+
+	private static final class IntQueue {
+		private int[] items = new int[256];
+		private int length;
+
+		void add(int value) {
+			if (length == items.length) {
+				items = Arrays.copyOf(items, length * 2);
+			}
+			items[length++] = value;
+		}
+
+		void clear() {
+			length = 0;
+		}
 	}
 }
