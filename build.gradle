@@ -65,3 +65,12 @@ tasks.withType(JavaCompile).configureEach {
 test {
 	useJUnitPlatform()
 }
+
+// In-game test: ./gradlew runClientGameTest -Pmc=<version>
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'xray-route-test'
+		enableGameTests = false
+	}
+}
