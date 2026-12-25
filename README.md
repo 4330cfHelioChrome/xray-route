@@ -11,7 +11,7 @@ before you mine into them, and plans an efficient route to the ores you pick.
 
 - **Toggle** ore outlines with one key. Terrain stays visible; nothing is hidden.
 - **Drop and lava warning** while X-ray is on: checks 5 blocks ahead (3 wide), including behind
-  blocks you have not mined yet, and under your feet when you look down. Dangerous spots are red, with an
+  blocks you have not mined yet, and under your feet when you look down. Dangerous spots get a red plate, with an
   optional sound. Paused while flying.
 - **Custom blocks**: outline any blocks you choose (chests, spawners, ...), with the name and distance
   of the nearest one of each kind. Look at a block and press `N`, or pick from the grid in
@@ -21,7 +21,7 @@ before you mine into them, and plans an efficient route to the ores you pick.
   seen through walls. Choose the groups in Settings. Only entities the server sends to your client
   and that are within your entity render distance can be shown.
 - **Mining route**: green arrows lead vein by vein. The planner picks the vein with the most ore per
-  mining effort, climbs or descends by stairs, avoids gravel and sand stacks, never digs next to lava and
+  mining effort, prefers ore on your level, climbs or descends by stairs you can really walk, avoids gravel and sand stacks, never digs next to lava and
   never steps where there is no floor. The way behind you disappears as you walk, mined veins are ticked
   off, and a new route is planned if you walk away. It only shows the route; it does not move or mine for you.
 - **Settings** screen with ore icons, sliders and tooltips, also available in Mod Menu.
