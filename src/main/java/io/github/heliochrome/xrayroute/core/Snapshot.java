@@ -14,17 +14,6 @@ public final class Snapshot implements BlockGrid {
 		this.cells = new byte[size * size * size];
 	}
 
-	private Snapshot(Snapshot other) {
-		this.center = other.center;
-		this.radius = other.radius;
-		this.size = other.size;
-		this.cells = other.cells.clone();
-	}
-
-	public Snapshot copy() {
-		return new Snapshot(this);
-	}
-
 	public int volume() {
 		return cells.length;
 	}
@@ -55,6 +44,10 @@ public final class Snapshot implements BlockGrid {
 
 	public byte get(int index) {
 		return cells[index];
+	}
+
+	public void set(int index, byte cell) {
+		cells[index] = cell;
 	}
 
 	public void set(Pos pos, byte cell) {
