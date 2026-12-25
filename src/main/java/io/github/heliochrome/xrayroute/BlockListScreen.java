@@ -10,23 +10,18 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.ItemDisplayWidget;
 import net.minecraft.client.gui.components.StringWidget;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 
 /** A searchable grid of every block; clicking a cell selects or deselects it. */
 final class BlockListScreen extends Screen {
 	private static final int COLUMNS = 9;
 	private static final int ROWS = 6;
-	private static final int CELL = 20;
+	private static final int CELL = IconCells.SIZE;
 	private static final int WIDTH = COLUMNS * CELL;
 	private static final int GRID_TOP = 66;
 
@@ -44,6 +39,7 @@ final class BlockListScreen extends Screen {
 	private String query = "";
 	private int scroll;
 	private EditBox search;
+	private boolean refocus;
 	/** Everything below the search field; replaced on each change while the field itself stays. */
 	private final List<AbstractWidget> dynamic = new ArrayList<>();
 
@@ -139,7 +135,20 @@ final class BlockListScreen extends Screen {
 		add(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
 				.bounds(width / 2 - 75, bottom + 24, 150, 20).build());
 		// Keep typing in the search field after clicking a button.
-		setFocused(search);
+		refocus = true;
+	}
+
+	/** The game focuses a clicked button after running its action, so the focus is moved back a tick later. */
+	@Override
+	public void tick() {
+		if (refocus) {
+			refocus = false;
+			setFocused(search);
+		}
+	}
+
+	String searchText() {
+		return search.getValue();
 	}
 
 	private void add(AbstractWidget widget) {
@@ -149,34 +158,13 @@ final class BlockListScreen extends Screen {
 
 	private void addCell(BlockSearch.Entry entry, int x, int y) {
 		Set<String> selected = XrayRouteClient.config().blocks;
-		Block block = BlockIds.parse(entry.id()).orElseThrow();
-		Item item = block.asItem();
-		// Item stacks cannot be created before a world is loaded (Mod Menu on the title screen).
-		boolean icon = minecraft.level != null && item != Items.AIR;
-		String path = entry.id().substring(entry.id().indexOf(':') + 1);
-		Component label = Component.literal(icon ? "" : path.substring(0, Math.min(2, path.length())));
-		Component tooltip = Component.literal(entry.name() + "\n")
-				.append(Component.literal(entry.id()).withStyle(ChatFormatting.GRAY));
-		add(Button.builder(label, b -> {
-			if (!selected.remove(entry.id())) {
-				selected.add(entry.id());
-			}
-			refresh();
-		}).bounds(x, y, CELL, CELL).tooltip(Tooltip.create(tooltip)).build());
-		if (icon) {
-			decorate(new ItemDisplayWidget(minecraft, x + 2, y + 2, 16, 16, CommonComponents.EMPTY,
-					new ItemStack(item), false, false));
-		}
-		if (selected.contains(entry.id())) {
-			decorate(new StringWidget(x + 12, y + 11, 8, 9,
-					Component.literal("\u2714").withStyle(ChatFormatting.GREEN), font));
-		}
-	}
-
-	/** Draws a widget over a cell. It is inactive, and added after the button, so clicks reach the button. */
-	private void decorate(AbstractWidget widget) {
-		widget.active = false;
-		add(widget);
+		IconCells.add(this::add, x, y, BlockIds.parse(entry.id()).orElseThrow(), Component.literal(entry.name()),
+				selected.contains(entry.id()), () -> {
+					if (!selected.remove(entry.id())) {
+						selected.add(entry.id());
+					}
+					refresh();
+				});
 	}
 
 	private int maxScroll() {
@@ -199,7 +187,11 @@ final class BlockListScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		XrayRouteClient.settingsChanged();
 		Compat.setScreen(minecraft, parent);
+	}
+
+	@Override
+	public void removed() {
+		XrayRouteClient.settingsChanged();
 	}
 }
