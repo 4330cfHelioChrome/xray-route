@@ -8,6 +8,7 @@
 	"contact": {
 		"sources": "https://github.com/4330cfHelioChrome/xray-route"
 	},
+	"license": "MIT",
 	"icon": "assets/xray-route/icon.png",
 	"environment": "client",
 	"entrypoints": {
