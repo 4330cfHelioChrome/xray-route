@@ -1,7 +1,7 @@
 package io.github.heliochrome.xrayroute.core;
 
 public enum OreType {
-	COAL(0xFF404040),
+	COAL(0xFFA0A0A0),
 	COPPER(0xFFE07850),
 	IRON(0xFFD8AF93),
 	GOLD(0xFFFFD83D),
