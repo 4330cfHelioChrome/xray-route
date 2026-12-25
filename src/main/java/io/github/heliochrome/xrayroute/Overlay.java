@@ -4,12 +4,15 @@ import io.github.heliochrome.xrayroute.core.Cell;
 import io.github.heliochrome.xrayroute.core.HazardDetector;
 import io.github.heliochrome.xrayroute.core.Pos;
 import io.github.heliochrome.xrayroute.core.RoutePlanner;
+import io.github.heliochrome.xrayroute.core.RouteTracker;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -17,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 /** Draws through walls with the vanilla gizmo renderer. Call inside a gizmo collector. */
 final class Overlay {
 	private static final int ROUTE_COLOR = 0xFF00FF66;
+	private static final int LATER_COLOR = 0xB000C060;
 	private static final int TARGET_COLOR = 0xFFFFFFFF;
 	private static final int HAZARD_STROKE = 0xFFFF0000;
 	private static final int HAZARD_FILL = 0x50FF0000;
@@ -46,11 +50,7 @@ final class Overlay {
 			Gizmos.cuboid(block(p), GizmoStyle.stroke(color)).setAlwaysOnTop();
 			// Targets are sorted by distance, so the first one of a kind is the closest.
 			if (labelled.add(target.block())) {
-				double distance = eye.distanceTo(center(p));
-				String text = target.block().getName().getString() + " " + Math.round(distance) + "m";
-				// Text is sized in world units, so grow it with distance to keep it readable.
-				float scale = (float) Math.max(0.25, distance * 0.08);
-				Gizmos.billboardTextOverBlock(text, block(p), 0, color, scale).setAlwaysOnTop();
+				label(target.block().getName().getString() + " " + Math.round(eye.distanceTo(center(p))) + "m", p, color, eye);
 			}
 		}
 	}
@@ -61,21 +61,37 @@ final class Overlay {
 		}
 	}
 
-	static void route(List<RoutePlanner.Leg> legs) {
-		for (int n = 0; n < legs.size(); n++) {
-			RoutePlanner.Leg leg = legs.get(n);
-			List<Pos> path = leg.path();
-			// The next leg is drawn thicker than the later ones.
-			float width = n == 0 ? 5f : 2f;
+	/** Draws the way to the next vein boldly and the rest of the route thin. */
+	static void route(LiveGrid live, RouteTracker route, Vec3 eye) {
+		for (int n = 0; n < route.legs().size(); n++) {
+			RoutePlanner.Leg leg = route.legs().get(n);
+			boolean next = n == 0;
+			List<Pos> path = next ? route.pathAhead() : leg.path();
 			for (int i = 1; i < path.size(); i++) {
-				Gizmos.arrow(center(path.get(i - 1)), center(path.get(i)), ROUTE_COLOR, width).setAlwaysOnTop();
+				Gizmos.arrow(center(path.get(i - 1)), center(path.get(i)), next ? ROUTE_COLOR : LATER_COLOR, next ? 5f : 2f)
+						.setAlwaysOnTop();
 			}
-			for (Pos ore : leg.vein()) {
-				Gizmos.cuboid(block(ore), GizmoStyle.stroke(TARGET_COLOR, 3f)).setAlwaysOnTop();
+			List<Pos> left = leg.vein().stream().filter(p -> live.at(p) == Cell.of(leg.ore())).toList();
+			if (left.isEmpty()) {
+				continue; // not loaded at the moment
 			}
-			Gizmos.billboardTextOverBlock(Integer.toString(n + 1), block(leg.vein().get(0)), 0, TARGET_COLOR, 1f)
-					.setAlwaysOnTop();
+			if (next) {
+				GizmoStyle style = GizmoStyle.strokeAndFill(TARGET_COLOR, 3f, leg.ore().color & 0x60FFFFFF);
+				left.forEach(p -> Gizmos.cuboid(block(p), style).setAlwaysOnTop());
+			}
+			String text = next
+					? Component.translatable(leg.ore().translationKey()).getString() + " x" + left.size() + " "
+							+ Math.round(eye.distanceTo(center(left.get(0)))) + "m"
+					: Integer.toString(n + 1);
+			Pos top = left.stream().max(Comparator.comparingInt(Pos::y)).orElseThrow();
+			label(text, top, TARGET_COLOR, eye);
 		}
+	}
+
+	/** Text is sized in world units, so it grows with distance to stay readable. */
+	private static void label(String text, Pos pos, int color, Vec3 eye) {
+		float scale = (float) Math.max(0.25, eye.distanceTo(center(pos)) * 0.08);
+		Gizmos.billboardTextOverBlock(text, block(pos), 0, color, scale).setAlwaysOnTop();
 	}
 
 	private static BlockPos block(Pos p) {
