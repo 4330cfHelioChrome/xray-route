@@ -53,6 +53,10 @@ processResources {
 	filesMatching('fabric.mod.json') { expand props }
 }
 
+jar {
+	from('LICENSE') { rename { 'LICENSE_xray-route' } }
+}
+
 java {
 	toolchain.languageVersion = JavaLanguageVersion.of(javaVersion)
 }
