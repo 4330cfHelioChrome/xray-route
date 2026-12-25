@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Turns block states into {@link Cell} values. Only used from the client thread. */
@@ -41,7 +42,10 @@ final class Blocks {
 		if (passable) {
 			return state.getFluidState().is(FluidTags.WATER) ? Cell.WATER : Cell.AIR;
 		}
-		return state.getBlock().defaultDestroyTime() < 0 ? Cell.UNBREAKABLE : Cell.SOLID;
+		if (state.getBlock().defaultDestroyTime() < 0) {
+			return Cell.UNBREAKABLE;
+		}
+		return state.getBlock() instanceof Fallable ? Cell.FALLING : Cell.SOLID;
 	}
 
 	private static OreType oreOf(String id) {
