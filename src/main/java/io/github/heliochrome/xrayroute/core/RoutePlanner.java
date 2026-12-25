@@ -20,10 +20,15 @@ public final class RoutePlanner {
 
 	private static final int MINE_COST = 2;
 	private static final int WATER_COST = 3;
+	/** Extra cost of a level change, so ore on the same level is preferred over climbing. */
+	private static final int UP_COST = 2;
+	private static final int DOWN_COST = 1;
+	/** How many steps back a route is checked for having mined the floor it now wants to use. */
+	private static final int FLOOR_CHECK_STEPS = 32;
 	/** Longer stacks of falling blocks are not counted further, which bounds the cost of a step. */
 	private static final int MAX_FALLING = 6;
 	private static final int BLOCKED = -1;
-	/** Power of two above the highest step cost: 1 + 3 cells * MINE_COST * (1 + MAX_FALLING) = 43. */
+	/** Power of two above the highest step cost: 1 + 3 cells * MINE_COST * (1 + MAX_FALLING) + UP_COST = 45. */
 	private static final int BUCKETS = 64;
 	/** Added to the leg cost so that a single adjacent block does not always beat a big vein. */
 	private static final int SCORE_BIAS = 4;
@@ -66,8 +71,9 @@ public final class RoutePlanner {
 		return new RoutePlanner(world).run(from, veins, maxVeins);
 	}
 
-	private List<Leg> run(int from, List<int[]> veins, int maxVeins) {
+	private List<Leg> run(int start, List<int[]> veins, int maxVeins) {
 		List<Leg> legs = new ArrayList<>();
+		int from = land(start); // the player may be jumping or flying
 		while (legs.size() < maxVeins && !veins.isEmpty()) {
 			int end = search(from, veins);
 			if (end < 0) {
@@ -80,6 +86,12 @@ public final class RoutePlanner {
 				// Everything on the way is now mined, which makes later legs cheaper.
 				mine(i);
 				mine(i + up);
+				if (previous[i] >= 0) {
+					int height = heightChange(previous[i], i);
+					if (height != 0) {
+						mine((height > 0 ? previous[i] : i) + 2 * up); // head room for the stair
+					}
+				}
 			}
 			Collections.reverse(path);
 			List<Pos> blocks = new ArrayList<>();
@@ -89,12 +101,43 @@ public final class RoutePlanner {
 			}
 			legs.add(new Leg(path, blocks, Cell.oreOf(world.get(vein[0]))));
 			// Mining the vein may have removed the floor: continue from where the player lands.
-			from = end;
-			while (from - up >= 0 && !solid[from - up] && effort[from - up] == 0) {
-				from -= up;
-			}
+			from = land(end);
 		}
 		return legs;
+	}
+
+	/** Where someone at this position ends up after falling. */
+	private int land(int i) {
+		while (i - up >= 0 && !solid[i - up] && effort[i - up] == 0) {
+			i -= up;
+		}
+		return i;
+	}
+
+	/** -1, 0 or 1 for a step from i to its horizontal neighbour j. */
+	private int heightChange(int i, int j) {
+		return Integer.compare(j / up, i / up);
+	}
+
+	/**
+	 * Whether walking to i already mined the block below j. Without this check a route would climb
+	 * back and forth between two columns, standing on blocks it removed for head room.
+	 */
+	private boolean minedFloor(int i, int j) {
+		int next = j;
+		for (int n = 0; n < FLOOR_CHECK_STEPS && i >= 0; n++) {
+			int above = j - i;
+			if (above > 0 && above % up == 0) {
+				int height = above / up;
+				boolean stair = heightChange(i, next) > 0 || (previous[i] >= 0 && heightChange(previous[i], i) < 0);
+				if (height <= (stair ? 3 : 2)) {
+					return true;
+				}
+			}
+			next = i;
+			i = previous[i];
+		}
+		return false;
 	}
 
 	/** Groups touching (including diagonally) blocks of the same ore. */
@@ -207,7 +250,7 @@ public final class RoutePlanner {
 					for (int dy = -up; dy <= up; dy += up) {
 						int j = i + direction + dy;
 						int step = stepCost(i, j, dy);
-						if (step > 0 && c + step < cost[j]) {
+						if (step > 0 && c + step < cost[j] && !minedFloor(i, j)) {
 							cost[j] = c + step;
 							previous[j] = i;
 							buckets[(c + step) % BUCKETS].add(j);
@@ -262,7 +305,7 @@ public final class RoutePlanner {
 			if (extra == BLOCKED) {
 				return -1;
 			}
-			total += extra;
+			total += extra + (dy > 0 ? UP_COST : DOWN_COST);
 		}
 		return total;
 	}
