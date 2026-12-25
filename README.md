@@ -9,7 +9,8 @@ before you mine into them, and plans an efficient route to the ores you pick.
 
 - **Toggle** ore outlines with one key. Terrain stays visible; nothing is hidden.
 - **Drop and lava warning** while X-ray is on: checks 5 blocks ahead (3 wide), including behind
-  blocks you have not mined yet, and under your feet when you look down. Dangerous spots are red.
+  blocks you have not mined yet, and under your feet when you look down. Dangerous spots are red, with an
+  optional sound. Paused while flying.
 - **Custom blocks**: outline any blocks you choose (chests, spawners, ...), with the name and distance
   of the nearest one of each kind. Look at a block and press `N`, or pick from the grid in
   Settings > Custom blocks: search by name or id, click an icon to select or deselect it (green check),
@@ -17,17 +18,18 @@ before you mine into them, and plans an efficient route to the ores you pick.
 - **Entity ESP**: `Z` gives players (aqua), hostile mobs (red) and passive mobs (green) a glow outline
   seen through walls. Choose the groups in Settings. Only entities the server sends to your client
   and that are within your entity render distance can be shown.
-- **Mining route**: green arrows lead vein by vein, numbered in order. The planner picks the vein with
-  the most ore per mining effort, climbs or descends by stairs, never digs next to lava and never
-  steps where there is no floor. It only shows the route; it does not move or mine for you.
-- **Settings** screen (ores, custom blocks, ESP groups, radius, veins per route, warning, drop depth), also available in Mod Menu.
+- **Mining route**: green arrows lead vein by vein. The planner picks the vein with the most ore per
+  mining effort, climbs or descends by stairs, avoids gravel and sand stacks, never digs next to lava and
+  never steps where there is no floor. The way behind you disappears as you walk, mined veins are ticked
+  off, and a new route is planned if you walk away. It only shows the route; it does not move or mine for you.
+- **Settings** screen with ore icons, sliders and tooltips, also available in Mod Menu.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
 | `X` | Toggle X-ray |
-| `V` | Plan a route / clear the route |
+| `V` | Plan a route / cancel or clear it |
 | `B` | Open settings |
 | `Z` | Toggle entity ESP |
 | `N` | Add / remove the block you look at |
@@ -78,14 +80,30 @@ builds the newest version into `build/26.4.1/libs/`. For another one add `-Pmc=1
 ./build-all.sh
 ```
 
-Unit tests for the route planner, hazard detection and block search: `./gradlew test`.
+Tests:
+
+```bash
+./gradlew test
+```
+
+runs the unit tests (route planner, route tracking, hazard detection, block search).
+
+```bash
+./gradlew runClientGameTest
+```
+
+starts a real client that plays through every feature and saves screenshots to
+`build/run/clientGameTest/screenshots/`. It needs a display; on a headless Linux machine use
+`SDL_VIDEO_FORCE_EGL=1 xvfb-run ./gradlew runClientGameTest`. GitHub Actions builds and unit-tests all
+versions on every push.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `src/main/java/.../core` | Route planner, hazard detection and block search, no Minecraft code |
+| `src/main/java/.../core` | Route planner and tracking, hazard detection, block search; no Minecraft code |
 | `src/main/java/.../` | Keys, scanning, drawing, settings |
+| `src/test`, `src/gametest` | Unit tests and the in-game test |
 | `versions/*.properties` | Dependency versions for each Minecraft target |
 | `versions/src/*/` | The few calls that differ between Minecraft versions |
 
@@ -94,4 +112,4 @@ Unit tests for the route planner, hazard detection and block search: `./gradlew 
 - Only chunks your client has loaded are searched.
 - Servers with anti-xray send fake or no ore data.
 - At most 512 nearest ores and 512 nearest custom blocks are outlined.
-- The route ignores falling gravel and sand.
+- The route is a guide: water flow and mobs are not taken into account.
