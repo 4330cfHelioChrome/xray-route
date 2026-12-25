@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="XrayRoute logo" width="128">
+
 # xray-route
 
 XrayRoute is a client-side Fabric mod that shows ores through walls, warns about drops and lava
@@ -113,3 +115,7 @@ versions on every push.
 - Servers with anti-xray send fake or no ore data.
 - At most 512 nearest ores and 512 nearest custom blocks are outlined.
 - The route is a guide: water flow and mobs are not taken into account.
+
+## License
+
+[MIT](LICENSE)
