@@ -134,4 +134,80 @@ class RoutePlannerTest {
 		org.junit.jupiter.api.Assertions.assertTimeout(java.time.Duration.ofSeconds(5),
 				() -> assertEquals(40, RoutePlanner.plan(s, ORIGIN, Set.of(OreType.IRON), 40).size()));
 	}
+
+	/** Digs along the route like a player would and checks that every step can be stood on. */
+	private static void assertWalkable(Snapshot s, List<RoutePlanner.Leg> legs) {
+		for (RoutePlanner.Leg leg : legs) {
+			Pos previous = null;
+			for (Pos p : leg.path()) {
+				if (previous != null) {
+					assertTrue(Cell.supports(s.at(p.down())), "no floor at " + p + " in " + leg.path());
+					s.set(p, Cell.AIR);
+					s.set(p.up(), Cell.AIR);
+					if (p.y() > previous.y()) {
+						s.set(previous.add(0, 2, 0), Cell.AIR);
+					} else if (p.y() < previous.y()) {
+						s.set(p.add(0, 2, 0), Cell.AIR);
+					}
+				}
+				previous = p;
+			}
+			leg.vein().forEach(p -> s.set(p, Cell.AIR));
+		}
+	}
+
+	@Test
+	void climbsToOreStraightAboveWithoutDiggingAwayItsOwnSteps() {
+		Snapshot s = TestWorld.stone();
+		s.set(new Pos(0, 7, 0), IRON);
+		List<RoutePlanner.Leg> legs = plan(s);
+		assertEquals(1, legs.size());
+		assertWalkable(s, legs);
+	}
+
+	@Test
+	void descendsToOreStraightBelow() {
+		Snapshot s = TestWorld.stone();
+		s.set(new Pos(0, -7, 0), IRON);
+		List<RoutePlanner.Leg> legs = plan(s);
+		assertEquals(1, legs.size());
+		assertWalkable(s, legs);
+	}
+
+	@Test
+	void longRoutesUpAndDownStayWalkable() {
+		for (int seed = 0; seed < 40; seed++) {
+			Snapshot s = new Snapshot(ORIGIN, 16);
+			TestWorld.fill(s, -16, -16, -16, 16, 16, 16, Cell.SOLID);
+			TestWorld.fill(s, 0, 0, 0, 0, 1, 0, Cell.AIR);
+			java.util.Random random = new java.util.Random(seed);
+			for (int i = 0; i < 12; i++) {
+				s.set(new Pos(random.nextInt(9) - 4, random.nextInt(29) - 14, random.nextInt(9) - 4), IRON);
+			}
+			List<RoutePlanner.Leg> legs = plan(s);
+			assertTrue(legs.size() >= 5, "seed " + seed);
+			assertWalkable(s, legs);
+		}
+	}
+
+	@Test
+	void prefersOreOnTheSameLevel() {
+		Snapshot s = TestWorld.stone();
+		TestWorld.fill(s, -7, 0, -7, 7, 7, 7, Cell.AIR);
+		for (int i = 1; i <= 5; i++) {
+			TestWorld.fill(s, -i, 0, 0, -i, i - 1, 0, Cell.SOLID); // stairs up
+		}
+		s.set(new Pos(-6, 5, 0), IRON);
+		s.set(new Pos(7, 0, 0), IRON); // one step further, but level
+		assertEquals(new Pos(7, 0, 0), plan(s).get(0).vein().get(0));
+	}
+
+	@Test
+	void startsOnTheGroundWhenPlannedInMidAir() {
+		Snapshot s = TestWorld.stone();
+		TestWorld.fill(s, 0, -3, 0, 0, 1, 0, Cell.AIR);
+		s.set(new Pos(4, -3, 0), IRON);
+		List<RoutePlanner.Leg> legs = plan(s);
+		assertEquals(new Pos(0, -3, 0), legs.get(0).path().get(0));
+	}
 }
