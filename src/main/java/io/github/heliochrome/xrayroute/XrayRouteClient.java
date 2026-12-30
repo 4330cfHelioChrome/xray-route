@@ -62,6 +62,15 @@ public final class XrayRouteClient implements ClientModInitializer {
 		return hazards;
 	}
 
+	boolean isEnabled() {
+		return enabled;
+	}
+
+	/** This mod's key bindings, in the order the settings show them. */
+	List<KeyMapping> keys() {
+		return List.of(toggleKey, routeKey, espKey, addBlockKey, settingsKey);
+	}
+
 	RouteGuide route() {
 		return route;
 	}
