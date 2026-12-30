@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+- Key binds screen in the settings: change or remove each key, reset it, and see conflicts with other keys.
+
 ## 1.1.2
 
 ### Changed
