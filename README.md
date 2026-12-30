@@ -36,7 +36,9 @@ before you mine into them, and plans an efficient route to the ores you pick.
 | `Z` | Toggle entity ESP |
 | `N` | Add / remove the block you look at |
 
-Change keys in Options > Controls > Key Binds > XrayRoute. In creative mode `X` is also the vanilla
+Change keys in Settings > Key binds: click a key, then press the new key or mouse button (Escape for no
+key). A red key is also used by something else; hover over it to see what. The same keys are in Options >
+Controls > Key Binds > XrayRoute. In creative mode `X` is also the vanilla
 "load hotbar" key.
 
 ## Supported versions
