@@ -58,8 +58,14 @@ public final class ConfigScreen extends Screen {
 		toggle("espHostile", () -> config.espHostile, v -> config.espHostile = v);
 		toggle("espPassive", () -> config.espPassive, v -> config.espPassive = v);
 
+		int keysTop = OPTIONS_TOP + (slot + 1) / 2 * ROW;
+		addRenderableWidget(Button.builder(Component.translatable("xray-route.settings.keys"),
+				b -> Compat.setScreen(minecraft, new KeyBindsScreen(this)))
+				.bounds(width / 2 - WIDTH - GAP / 2, keysTop, 2 * WIDTH + GAP, 20)
+				.tooltip(Tooltip.create(Component.translatable("xray-route.settings.keys.tooltip"))).build());
+
 		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
-				.bounds(width / 2 - WIDTH / 2, OPTIONS_TOP + (slot + 1) / 2 * ROW + 6, WIDTH, 20).build());
+				.bounds(width / 2 - WIDTH / 2, keysTop + ROW + 4, WIDTH, 20).build());
 	}
 
 	private void centered(Component text, int y) {
