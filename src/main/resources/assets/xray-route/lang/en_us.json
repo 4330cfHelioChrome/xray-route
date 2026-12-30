@@ -4,7 +4,7 @@
 	"key.xray-route.route": "Plan / clear mining route",
 	"key.xray-route.settings": "Open settings",
 	"key.xray-route.esp": "Toggle entity ESP",
-	"key.xray-route.addBlock": "Add / remove the block you look at",
+	"key.xray-route.addBlock": "Add / remove targeted block",
 	"xray-route.esp.on": "Entity ESP ON",
 	"xray-route.esp.off": "Entity ESP OFF",
 	"xray-route.blocks.added": "Now searching for %s",
@@ -58,5 +58,13 @@
 	"xray-route.settings.dropDepth.tooltip": "A fall of at least this many blocks counts as a drop.",
 	"xray-route.settings.espPlayers.tooltip": "Outline other players in aqua. Toggle entity ESP with its key.",
 	"xray-route.settings.espHostile.tooltip": "Outline hostile mobs in red. Toggle entity ESP with its key.",
-	"xray-route.settings.espPassive.tooltip": "Outline other mobs in green. Toggle entity ESP with its key."
+	"xray-route.settings.espPassive.tooltip": "Outline other mobs in green. Toggle entity ESP with its key.",
+	"xray-route.settings.keys": "Key binds...",
+	"xray-route.settings.keys.tooltip": "Change the keys of this mod. The same keys are in Options > Controls.",
+	"xray-route.keys.title": "XrayRoute Key Binds",
+	"xray-route.keys.hint": "Click a key to change it",
+	"xray-route.keys.waiting": "Press a key or mouse button, or Escape for no key",
+	"xray-route.keys.conflict": "This key is also used by:",
+	"xray-route.keys.reset": "Reset",
+	"xray-route.keys.resetAll": "Reset all"
 }
