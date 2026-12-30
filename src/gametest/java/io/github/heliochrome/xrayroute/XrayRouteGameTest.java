@@ -8,6 +8,7 @@ import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Enemy;
@@ -46,6 +47,7 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 			route(context, server);
 			customBlocks(context);
 			entityEsp(context);
+			keyBinds(context);
 		}
 	}
 
@@ -115,6 +117,72 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 				&& zombie(client).getTeamColor() == 0xFF5555);
 		checkClient(context, "the player does not glow", client -> !client.shouldEntityAppearGlowing(client.player));
 		context.takeScreenshot("entity-esp");
+	}
+
+	private static void keyBinds(ClientGameTestContext context) {
+		KeyBindsScreen screen = context.computeOnClient(client -> new KeyBindsScreen(new ConfigScreen(null)));
+		context.setScreen(() -> screen);
+		context.waitTicks(3);
+		checkClient(context, "default keys show no conflict",
+				client -> XrayRouteClient.instance().keys().stream().allMatch(key -> screen.conflicts(key).isEmpty()));
+		context.takeScreenshot("key-binds");
+
+		listen(context, screen);
+		context.takeScreenshot("key-binds-waiting");
+		context.getInput().pressKey(InputConstants.KEY_K);
+		context.waitTicks(3);
+		check(context, "the new key is used", mod -> toggleKey(mod).saveString().equals("key.keyboard.k"));
+		checkClient(context, "the new key is saved", client -> {
+			try {
+				return java.nio.file.Files.readString(client.gameDirectory.toPath().resolve("options.txt"))
+						.contains("key_key.xray-route.toggle:key.keyboard.k");
+			} catch (java.io.IOException e) {
+				throw new java.io.UncheckedIOException(e);
+			}
+		});
+
+		listen(context, screen);
+		context.getInput().pressKey(InputConstants.KEY_E);
+		context.waitTicks(3);
+		checkClient(context, "a key the game uses shows a conflict",
+				client -> screen.conflicts(toggleKey(XrayRouteClient.instance())).size() == 1);
+		context.takeScreenshot("key-binds-conflict");
+
+		listen(context, screen);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_MIDDLE);
+		context.waitTicks(3);
+		check(context, "mouse buttons can be used", mod -> toggleKey(mod).saveString().equals("key.mouse.middle"));
+
+		listen(context, screen);
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(3);
+		check(context, "Escape removes the key", mod -> toggleKey(mod).isUnbound());
+		context.waitForScreen(KeyBindsScreen.class);
+
+		listen(context, screen);
+		context.getInput().pressKey(InputConstants.KEY_K);
+		context.setScreen(() -> null);
+		context.waitTicks(3);
+		boolean before = context.computeOnClient(client -> XrayRouteClient.instance().isEnabled());
+		context.getInput().pressKey(InputConstants.KEY_K);
+		await(context, mod -> mod.isEnabled() != before);
+		context.getInput().pressKey(InputConstants.KEY_X);
+		context.waitTicks(3);
+		check(context, "the old key does nothing", mod -> mod.isEnabled() != before);
+
+		context.setScreen(() -> screen);
+		context.clickScreenButton("xray-route.keys.resetAll");
+		context.waitTicks(3);
+		check(context, "reset restores the default", mod -> toggleKey(mod).isDefault());
+	}
+
+	private static void listen(ClientGameTestContext context, KeyBindsScreen screen) {
+		context.runOnClient(client -> screen.listenFor(toggleKey(XrayRouteClient.instance())));
+		context.waitTicks(3);
+	}
+
+	private static KeyMapping toggleKey(XrayRouteClient mod) {
+		return mod.keys().get(0);
 	}
 
 	private static Entity zombie(Minecraft client) {
