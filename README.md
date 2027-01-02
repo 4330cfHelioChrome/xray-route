@@ -115,14 +115,10 @@ versions on every push.
 
 ## Release
 
-1. Set `mod_version` in `gradle.properties` and add a section for it to `CHANGELOG.md`.
-2. On GitHub open Actions > release > Run workflow, or push a matching tag:
-
-```bash
-git tag v1.1.1 && git push origin v1.1.1
-```
-
-GitHub then builds all jars and publishes them with the changelog section as release notes.
+Push a commit to `main` that sets a new `mod_version` in `gradle.properties`, with a section for it in
+`CHANGELOG.md`. GitHub then builds all jars and publishes them, with that section as release notes. Pushes
+that keep a released version publish nothing. Collect changes that are not to be released yet under
+`## Unreleased` in the changelog and leave `mod_version` alone.
 
 ## Layout
 
