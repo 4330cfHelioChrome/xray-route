@@ -16,6 +16,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
 
 /** A searchable grid of every block; clicking a cell selects or deselects it. */
 final class BlockListScreen extends Screen {
@@ -32,6 +33,7 @@ final class BlockListScreen extends Screen {
 			"enchanting_table", "furnace", "hopper", "dispenser", "beacon", "suspicious_sand");
 
 	private final Screen parent;
+	private final boolean forRoute;
 	private final List<BlockSearch.Entry> all = new ArrayList<>();
 	/** What the grid shows. Kept until the search or view changes, so cells do not move on click. */
 	private List<BlockSearch.Entry> shown = List.of();
@@ -43,19 +45,34 @@ final class BlockListScreen extends Screen {
 	/** Everything below the search field; replaced on each change while the field itself stays. */
 	private final List<AbstractWidget> dynamic = new ArrayList<>();
 
-	BlockListScreen(Screen parent) {
-		super(Component.translatable("xray-route.blocks.title"));
+	/** @param forRoute whether to pick the goals of the route instead of the blocks to show */
+	BlockListScreen(Screen parent, boolean forRoute) {
+		super(Component.translatable(forRoute ? "xray-route.blocks.routeTitle" : "xray-route.blocks.title"));
 		this.parent = parent;
+		this.forRoute = forRoute;
 		for (Block block : BuiltInRegistries.BLOCK) {
-			if (!block.defaultBlockState().isAir()) {
+			if (!block.defaultBlockState().isAir() && !(forRoute && block instanceof LiquidBlock)) {
 				all.add(new BlockSearch.Entry(BlockIds.id(block), block.getName().getString()));
 			}
 		}
 		refilter();
 	}
 
+	private Set<String> selected() {
+		Config config = XrayRouteClient.config();
+		return forRoute ? config.goalBlocks() : config.blocks;
+	}
+
+	/** The selection to change; the route gets its own one on the first change. */
+	private Set<String> edit() {
+		if (forRoute) {
+			XrayRouteClient.config().separateRoute();
+		}
+		return selected();
+	}
+
 	private void refilter() {
-		Set<String> selected = XrayRouteClient.config().blocks;
+		Set<String> selected = selected();
 		List<BlockSearch.Entry> ordered = new ArrayList<>(all);
 		ordered.sort(Comparator.<BlockSearch.Entry>comparingInt(e -> {
 			if (selected.contains(e.id())) {
@@ -73,7 +90,6 @@ final class BlockListScreen extends Screen {
 
 	@Override
 	protected void init() {
-		Set<String> selected = XrayRouteClient.config().blocks;
 		int left = width / 2 - WIDTH / 2;
 		addRenderableWidget(new StringWidget(left, 6, WIDTH, 10, title, font));
 
@@ -96,7 +112,7 @@ final class BlockListScreen extends Screen {
 	private void refresh() {
 		dynamic.forEach(this::removeWidget);
 		dynamic.clear();
-		Set<String> selected = XrayRouteClient.config().blocks;
+		Set<String> selected = selected();
 		int left = width / 2 - WIDTH / 2;
 
 		add(Button.builder(
@@ -108,7 +124,7 @@ final class BlockListScreen extends Screen {
 					refresh();
 				}).bounds(left, 42, WIDTH / 2 - 2, 20).build());
 		Button clear = Button.builder(Component.translatable("xray-route.blocks.clear"), b -> {
-			selected.clear();
+			edit().clear();
 			refilter();
 			refresh();
 		}).bounds(left + WIDTH / 2 + 2, 42, WIDTH / 2 - 2, 20).build();
@@ -157,11 +173,11 @@ final class BlockListScreen extends Screen {
 	}
 
 	private void addCell(BlockSearch.Entry entry, int x, int y) {
-		Set<String> selected = XrayRouteClient.config().blocks;
+		Set<String> selected = selected();
 		IconCells.add(this::add, x, y, BlockIds.parse(entry.id()).orElseThrow(), Component.literal(entry.name()),
-				selected.contains(entry.id()), () -> {
-					if (!selected.remove(entry.id())) {
-						selected.add(entry.id());
+				selected.contains(entry.id()) ? ChatFormatting.GREEN : null, () -> {
+					if (!edit().remove(entry.id())) {
+						edit().add(entry.id());
 					}
 					refresh();
 				});
