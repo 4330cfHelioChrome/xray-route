@@ -14,9 +14,9 @@ import net.minecraft.network.chat.Component;
 public final class ConfigScreen extends Screen {
 	private static final int WIDTH = 150;
 	private static final int GAP = 4;
-	private static final int ROW = 24;
-	private static final int ORES_TOP = 36;
-	private static final int OPTIONS_TOP = 64;
+	private static final int ROW = 22;
+	private static final int ORES_TOP = 32;
+	private static final int OPTIONS_TOP = 58;
 
 	private final Screen parent;
 	private int slot;
@@ -30,8 +30,8 @@ public final class ConfigScreen extends Screen {
 	protected void init() {
 		Config config = XrayRouteClient.config();
 		slot = 0;
-		centered(title, 8);
-		centered(Component.translatable("xray-route.settings.ores"), 23);
+		centered(title, 6);
+		centered(Component.translatable("xray-route.settings.ores"), 19);
 		OreType[] ores = OreType.values();
 		int left = width / 2 - ores.length * IconCells.SIZE / 2;
 		for (int i = 0; i < ores.length; i++) {
@@ -51,21 +51,25 @@ public final class ConfigScreen extends Screen {
 				b -> Compat.setScreen(minecraft, new BlockListScreen(this)));
 		slider("maxVeins", 1, Config.MAX_VEINS, 1, config.maxVeins, v -> config.maxVeins = v);
 		toggle("autoReroute", () -> config.autoReroute, v -> config.autoReroute = v);
+		toggle("autoContinue", () -> config.autoContinue, v -> config.autoContinue = v);
+		toggle("toolWarning", () -> config.toolWarning, v -> config.toolWarning = v);
 		toggle("hazards", () -> config.hazardWarning, v -> config.hazardWarning = v);
 		toggle("hazardSound", () -> config.hazardSound, v -> config.hazardSound = v);
 		slider("dropDepth", Config.MIN_DROP, Config.MAX_DROP, 1, config.dropDepth, v -> config.dropDepth = v);
 		toggle("espPlayers", () -> config.espPlayers, v -> config.espPlayers = v);
 		toggle("espHostile", () -> config.espHostile, v -> config.espHostile = v);
 		toggle("espPassive", () -> config.espPassive, v -> config.espPassive = v);
+		toggle("hud", () -> config.hud, v -> config.hud = v);
+		toggle("rememberState", () -> config.rememberState, v -> config.rememberState = v);
 
-		int keysTop = OPTIONS_TOP + (slot + 1) / 2 * ROW;
+		int bottom = OPTIONS_TOP + (slot + 1) / 2 * ROW;
 		addRenderableWidget(Button.builder(Component.translatable("xray-route.settings.keys"),
 				b -> Compat.setScreen(minecraft, new KeyBindsScreen(this)))
-				.bounds(width / 2 - WIDTH - GAP / 2, keysTop, 2 * WIDTH + GAP, 20)
+				.bounds(width / 2 - WIDTH - GAP / 2, bottom, WIDTH, 20)
 				.tooltip(Tooltip.create(Component.translatable("xray-route.settings.keys.tooltip"))).build());
 
 		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
-				.bounds(width / 2 - WIDTH / 2, keysTop + ROW + 4, WIDTH, 20).build());
+				.bounds(width / 2 + GAP / 2, bottom, WIDTH, 20).build());
 	}
 
 	private void centered(Component text, int y) {
