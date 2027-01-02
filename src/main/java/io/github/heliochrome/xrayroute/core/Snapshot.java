@@ -1,11 +1,20 @@
 package io.github.heliochrome.xrayroute.core;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 /** A cube of cells copied from the world, so planning can run off the game thread. */
 public final class Snapshot implements BlockGrid {
 	public final Pos center;
 	public final int radius;
 	public final int size;
 	private final byte[] cells;
+	/** 1 + index into {@code goals} for each cell, 0 for no goal; created with the first goal. */
+	private short[] goalAt;
+	private final List<Goal> goals = new ArrayList<>();
+	private final Map<Goal, Short> goalIds = new HashMap<>();
 
 	public Snapshot(Pos center, int radius) {
 		this.center = center;
@@ -44,6 +53,28 @@ public final class Snapshot implements BlockGrid {
 
 	public byte get(int index) {
 		return cells[index];
+	}
+
+	/** What a route may lead to at this cell, or null. */
+	public Goal goal(int index) {
+		return goalAt == null || goalAt[index] == 0 ? null : goals.get(goalAt[index] - 1);
+	}
+
+	public void setGoal(int index, Goal goal) {
+		if (goalAt == null) {
+			goalAt = new short[cells.length];
+		}
+		goalAt[index] = goalIds.computeIfAbsent(goal, g -> {
+			goals.add(g);
+			return (short) goals.size();
+		});
+	}
+
+	public void clearGoal(Pos pos) {
+		int i = index(pos.x(), pos.y(), pos.z());
+		if (goalAt != null && i >= 0) {
+			goalAt[i] = 0;
+		}
 	}
 
 	public void set(int index, byte cell) {
