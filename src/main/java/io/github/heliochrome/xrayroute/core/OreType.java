@@ -1,6 +1,6 @@
 package io.github.heliochrome.xrayroute.core;
 
-public enum OreType {
+public enum OreType implements Goal {
 	COAL(0xFFA0A0A0),
 	COPPER(0xFFE07850),
 	IRON(0xFFD8AF93),
