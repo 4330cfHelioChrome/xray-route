@@ -1,7 +1,6 @@
 package io.github.heliochrome.xrayroute;
 
 import io.github.heliochrome.xrayroute.compat.Compat;
-import io.github.heliochrome.xrayroute.core.Cell;
 import io.github.heliochrome.xrayroute.core.OreType;
 import io.github.heliochrome.xrayroute.core.Pos;
 import io.github.heliochrome.xrayroute.core.RoutePlanner;
@@ -58,9 +57,9 @@ final class Hud {
 
 	private static Component routeLine(LiveGrid live, RouteTracker tracker, Vec3 eye) {
 		RoutePlanner.Leg leg = tracker.legs().get(0);
-		List<Pos> left = leg.vein().stream().filter(p -> live.at(p) == Cell.of(leg.ore())).toList();
+		List<Pos> left = leg.vein().stream().filter(p -> BlockGoal.isAt(live, p, leg.goal())).toList();
 		return Component.translatable("xray-route.hud.route",
-				left.isEmpty() ? Component.translatable(leg.ore().translationKey()) : Overlay.describe(leg.ore(), left, eye),
+				left.isEmpty() ? BlockGoal.name(leg.goal()) : Overlay.describe(leg.goal(), left, eye),
 				tracker.legs().size());
 	}
 
