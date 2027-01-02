@@ -7,6 +7,9 @@ import java.util.function.BiPredicate;
 
 /** Follows the player along a planned route. */
 public final class RouteTracker {
+	/** The furthest from its vein that a route ends. */
+	private static final int ARRIVAL_DISTANCE = 2;
+
 	private final List<Leg> legs;
 	/** Index in the first leg's path that the player is closest to. */
 	private int step;
@@ -17,12 +20,16 @@ public final class RouteTracker {
 
 	/**
 	 * @param present whether an ore block is still there; must be true for unloaded positions
+	 * @return legs that are done because the player arrived, with their blocks still in place
 	 */
-	public void update(Pos feet, BiPredicate<Pos, OreType> present) {
-		legs.removeIf(leg -> leg.vein().stream().noneMatch(p -> present.test(p, leg.ore())));
+	public List<Leg> update(Pos feet, BiPredicate<Pos, Goal> present) {
+		legs.removeIf(leg -> leg.vein().stream().noneMatch(p -> present.test(p, leg.goal())));
+		List<Leg> visited = legs.stream().filter(leg -> leg.goal().doneOnArrival()
+				&& leg.vein().stream().anyMatch(p -> distance(p, feet) <= ARRIVAL_DISTANCE)).toList();
+		legs.removeAll(visited);
 		step = 0;
 		if (legs.isEmpty()) {
-			return;
+			return visited;
 		}
 		List<Pos> path = legs.get(0).path();
 		for (int i = 1; i < path.size(); i++) {
@@ -31,6 +38,7 @@ public final class RouteTracker {
 				step = i;
 			}
 		}
+		return visited;
 	}
 
 	public List<Leg> legs() {
