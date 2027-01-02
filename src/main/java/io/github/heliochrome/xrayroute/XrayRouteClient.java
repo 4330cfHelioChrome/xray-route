@@ -4,8 +4,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.heliochrome.xrayroute.compat.Compat;
 import io.github.heliochrome.xrayroute.core.HazardDetector;
 import io.github.heliochrome.xrayroute.core.Pos;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.KeyMapping;
@@ -26,6 +28,8 @@ public final class XrayRouteClient implements ClientModInitializer {
 	private static final int HAZARD_DISTANCE = 5;
 	/** Hazard checks (every 4 ticks) before another warning, so it does not repeat while turning. */
 	private static final int HAZARD_COOLDOWN = 8;
+	/** How long a warning is given to be read. */
+	private static final int READING_TICKS = 30;
 
 	private static Config config;
 	private static XrayRouteClient instance;
@@ -37,10 +41,17 @@ public final class XrayRouteClient implements ClientModInitializer {
 	private List<Scanner.Target> targets = List.of();
 	private List<HazardDetector.Hazard> hazards = List.of();
 	private final RouteGuide route = new RouteGuide(this::message);
-	private final ToolCheck toolCheck = new ToolCheck(this::message);
+	private final ToolCheck toolCheck = new ToolCheck(this::message, this::remind);
+	/** What the current route was planned for. */
+	private Set<Object> goals = Set.of();
 	private int ticksSinceScan = RESCAN_TICKS;
 	private int ticks;
 	private int hazardCooldown;
+	/** A message that must not get lost when a drop or lava warning replaces it, or null. */
+	private Component reminder;
+	private int reminderTicks;
+	/** Ticks left in which a drop or lava warning stays on screen. */
+	private int hazardMessageTicks;
 	private Component lastMessage = Component.empty();
 
 	private KeyMapping toggleKey;
@@ -96,6 +107,25 @@ public final class XrayRouteClient implements ClientModInitializer {
 		instance.targets = List.of();
 		instance.hud.setOres(Map.of());
 		instance.ticksSinceScan = RESCAN_TICKS;
+		instance.updateGoals();
+	}
+
+	/** Plans the current route again when its goals were changed. */
+	private void updateGoals() {
+		Set<Object> now = goals();
+		if (!now.equals(goals) && route.isActive()) {
+			route.clear();
+			if (!now.isEmpty()) {
+				route.request();
+			}
+		}
+		goals = now;
+	}
+
+	private static Set<Object> goals() {
+		Set<Object> goals = new HashSet<>(config.goalOres());
+		goals.addAll(config.goalBlocks());
+		return goals;
 	}
 
 	@Override
@@ -106,6 +136,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 			enabled = config.xrayOn;
 			EntityEsp.setEnabled(config.espOn);
 		}
+		goals = goals();
 		hud = new Hud();
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("xray-route", "main"));
 		toggleKey = key("toggle", InputConstants.KEY_X, category);
@@ -157,6 +188,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 			message(Component.translatable(skipped ? "xray-route.route.skipped" : "xray-route.route.nothingToSkip"));
 		}
 		scan(player);
+		showReminder();
 		LiveGrid live = new LiveGrid(level);
 		if (!enabled) {
 			updateHud(live, player);
@@ -173,7 +205,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		updateHud(live, player);
 		try (var ignored = client.collectPerTickGizmos()) {
 			Overlay.ores(live, ores);
-			Overlay.blocks(live, targets, player.getEyePosition());
+			Overlay.blocks(live, targets, route.tracker(), player.getEyePosition());
 			Overlay.hazards(hazards);
 			Overlay.route(live, route.tracker(), player.getEyePosition());
 		}
@@ -228,8 +260,8 @@ public final class XrayRouteClient implements ClientModInitializer {
 		if (route.isActive()) {
 			route.clear();
 			message(Component.translatable("xray-route.route.cleared"));
-		} else if (config.ores.isEmpty()) {
-			message(Component.translatable("xray-route.route.noOres"));
+		} else if (goals().isEmpty()) {
+			message(Component.translatable("xray-route.route.noGoals"));
 		} else {
 			setEnabled(true);
 			route.request();
@@ -251,7 +283,8 @@ public final class XrayRouteClient implements ClientModInitializer {
 			if (++ticksSinceScan < RESCAN_TICKS) {
 				return;
 			}
-			scanner.start(feet(player), config.radius, config.ores, BlockIds.resolve(config.blocks));
+			scanner.start(feet(player), config.radius, config.ores, BlockIds.resolve(config.blocks),
+					config.goalOres(), BlockIds.resolve(config.goalBlocks()));
 		}
 		Scanner.Result result = scanner.tick(level);
 		if (result == null) {
@@ -261,7 +294,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		ores = result.ores();
 		targets = result.blocks();
 		hud.setOres(result.counts());
-		route.onScan(result.snapshot(), config.ores, config.maxVeins);
+		route.onScan(result.snapshot(), config.maxVeins);
 	}
 
 	private void updateHazards(LocalPlayer player) {
@@ -278,6 +311,8 @@ public final class XrayRouteClient implements ClientModInitializer {
 			hazardCooldown = HAZARD_COOLDOWN;
 			boolean lava = found.stream().anyMatch(h -> h.type() == HazardDetector.Type.LAVA);
 			message(Component.translatable(lava ? "xray-route.warning.lava" : "xray-route.warning.drop"));
+			hazardMessageTicks = READING_TICKS;
+			reminderTicks = 0;
 			if (config.hazardSound) {
 				player.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 0.6f, lava ? 0.6f : 0.9f);
 			}
@@ -289,6 +324,25 @@ public final class XrayRouteClient implements ClientModInitializer {
 	private static Pos feet(LocalPlayer player) {
 		BlockPos p = BlockPos.containing(player.getX(), player.getY() + 0.2, player.getZ());
 		return new Pos(p.getX(), p.getY(), p.getZ());
+	}
+
+	private void remind(Component text) {
+		reminder = text;
+		reminderTicks = 0;
+	}
+
+	/** Shows the reminder after any drop or lava warning, and again if one cuts it short. */
+	private void showReminder() {
+		if (hazardMessageTicks > 0) {
+			hazardMessageTicks--;
+		} else if (reminder != null) {
+			if (reminderTicks == 0) {
+				message(reminder);
+			}
+			if (++reminderTicks >= READING_TICKS) {
+				reminder = null;
+			}
+		}
 	}
 
 	/** For tests. */
