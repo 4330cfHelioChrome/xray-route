@@ -14,6 +14,6 @@ Put it in the `mods` folder together with [Fabric API](https://modrinth.com/mod/
 
 ## Keys
 
-`X` X-ray, `V` mining route, `Z` entity ESP, `N` add the block you look at, `B` settings.
+`X` X-ray, `V` mining route, `J` skip a vein, `Z` entity ESP, `N` add the block you look at, `B` settings.
 
 **Note:** most multiplayer servers ban X-ray and ESP. Use it in single player or where it is allowed.
