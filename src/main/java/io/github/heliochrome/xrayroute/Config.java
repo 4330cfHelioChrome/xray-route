@@ -34,6 +34,14 @@ public final class Config {
 	public int maxVeins = 10;
 	/** Plan again when the player walks away from the route. */
 	public boolean autoReroute = true;
+	/** Plan the next route when one is finished. */
+	public boolean autoContinue = true;
+	public boolean hud = true;
+	public boolean toolWarning = true;
+	/** Start the game with X-ray and entity ESP as they were left. */
+	public boolean rememberState = false;
+	public boolean xrayOn = false;
+	public boolean espOn = false;
 	/** Extra block ids to outline, such as "minecraft:chest". */
 	public Set<String> blocks = new LinkedHashSet<>();
 	public boolean espPlayers = true;
