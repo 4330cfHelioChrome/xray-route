@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+- Status display in the top left corner: what is on, ore counts in range, next vein and veins left.
+- `J` skips the next vein and plans around it.
+- The next route is planned as soon as one is complete.
+- Tool warning: tells you which hotbar slot to use when the tool in hand would destroy the ore, and when a tool is about to break.
+- Option to start the game with X-ray and entity ESP as you left them (off by default).
+
+### Changed
+- Every new feature has a switch in the settings, which are a little more compact to make room.
+
 ## 1.2.0
 
 ### Added
