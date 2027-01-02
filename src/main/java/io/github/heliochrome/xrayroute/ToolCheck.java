@@ -19,11 +19,14 @@ final class ToolCheck {
 	private static final int REPEAT_TICKS = 20;
 
 	private final Consumer<Component> messages;
+	/** For a message that is sent only once. */
+	private final Consumer<Component> reminders;
 	private boolean wasLow;
 	private int repeat;
 
-	ToolCheck(Consumer<Component> messages) {
+	ToolCheck(Consumer<Component> messages, Consumer<Component> reminders) {
 		this.messages = messages;
+		this.reminders = reminders;
 	}
 
 	void tick(Minecraft client, LocalPlayer player) {
@@ -35,7 +38,7 @@ final class ToolCheck {
 		int uses = held.getMaxDamage() - held.getDamageValue();
 		boolean low = held.isDamageableItem() && uses <= LOW_USES;
 		if (low && !wasLow) {
-			messages.accept(Component.translatable("xray-route.tool.low", held.getHoverName(), uses));
+			reminders.accept(Component.translatable("xray-route.tool.low", held.getHoverName(), uses));
 			player.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 0.6f, 0.5f);
 		}
 		wasLow = low;
