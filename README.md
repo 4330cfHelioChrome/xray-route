@@ -24,6 +24,13 @@ before you mine into them, and plans an efficient route to the ores you pick.
   mining effort, prefers ore on your level, climbs or descends by stairs you can really walk, avoids gravel and sand stacks, never digs next to lava and
   never steps where there is no floor. The way behind you disappears as you walk, mined veins are ticked
   off, and a new route is planned if you walk away. It only shows the route; it does not move or mine for you.
+- **Skip and continue**: `J` leaves out the next vein and plans a new route without it, until you clear the
+  route. When a route is complete, the next one is planned automatically (`V` stops it).
+- **Status display** in the top left corner: what is on, how much ore is in range, the next vein and how
+  many are left. Hidden with the rest of the HUD by `F1`, and while `F3` is open.
+- **Tool warning** while X-ray is on: looking at ore with a tool that would destroy it tells you which
+  hotbar slot to use instead. It also warns when the item in your hand has 10 uses left.
+- **Remember on/off** (off by default) starts the game with X-ray and entity ESP as you left them.
 - **Settings** screen with ore icons, sliders and tooltips, also available in Mod Menu.
 
 ## Controls
@@ -32,6 +39,7 @@ before you mine into them, and plans an efficient route to the ores you pick.
 | --- | --- |
 | `X` | Toggle X-ray |
 | `V` | Plan a route / cancel or clear it |
+| `J` | Skip the next vein of the route |
 | `B` | Open settings |
 | `Z` | Toggle entity ESP |
 | `N` | Add / remove the block you look at |
