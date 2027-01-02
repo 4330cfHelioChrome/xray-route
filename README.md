@@ -15,15 +15,19 @@ before you mine into them, and plans an efficient route to the ores you pick.
   optional sound. Paused while flying.
 - **Custom blocks**: outline any blocks you choose (chests, spawners, ...), with the name and distance
   of the nearest one of each kind. Look at a block and press `N`, or pick from the grid in
-  Settings > Custom blocks: search by name or id, click an icon to select or deselect it (green check),
-  scroll with the mouse wheel. Opened outside a world, cells show letters instead of icons. They are found within the scan radius; the mining route covers ores only.
+  Settings > `Blocks`: search by name or id, click an icon to select or deselect it (green check),
+  scroll with the mouse wheel. Opened outside a world, cells show letters instead of icons. They are found within the scan radius.
 - **Entity ESP**: `Z` gives players (aqua), hostile mobs (red) and passive mobs (green) a glow outline
   seen through walls. Choose the groups in Settings. Only entities the server sends to your client
   and that are within your entity render distance can be shown.
-- **Mining route**: green arrows lead vein by vein. The planner picks the vein with the most ore per
+- **Mining route**: green arrows lead vein by vein. The planner picks the vein with the most blocks per
   mining effort, prefers ore on your level, climbs or descends by stairs you can really walk, avoids gravel and sand stacks, never digs next to lava and
   never steps where there is no floor. The way behind you disappears as you walk, mined veins are ticked
   off, and a new route is planned if you walk away. It only shows the route; it does not move or mine for you.
+- **Separate route targets**: the settings have a `Show` row (outlined through walls) and a `Route` row (where
+  the route leads), each with ore icons and a `Blocks` button for any other block. Gray checks mean the route
+  follows the Show row; click something in the Route row to choose separately, or use the `Route to` button to
+  go back. Containers, spawners and unbreakable blocks count as done when you arrive, others when mined.
 - **Skip and continue**: `J` leaves out the next vein and plans a new route without it, until you clear the
   route. When a route is complete, the next one is planned automatically (`V` stops it).
 - **Status display** in the top left corner: what is on, how much ore is in range, the next vein and how
