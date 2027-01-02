@@ -47,6 +47,9 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 			route(context, server);
 			customBlocks(context);
 			entityEsp(context);
+			skipAndContinue(context, server);
+			tools(context, server);
+			rememberState(context);
 			keyBinds(context);
 		}
 	}
@@ -66,6 +69,8 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 				mod -> mod.route().legs().get(0).ore() == OreType.DIAMOND
 						&& mod.route().legs().get(0).vein().contains(DIAMOND));
 		context.waitTicks(5);
+		check(context, "the HUD shows the next vein",
+				mod -> mod.hud().routeText().getString().startsWith("Next: Diamond x2 "));
 		context.takeScreenshot("route");
 
 		server.runCommand("setblock 7 -40 0 air");
@@ -117,6 +122,62 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 				&& zombie(client).getTeamColor() == 0xFF5555);
 		checkClient(context, "the player does not glow", client -> !client.shouldEntityAppearGlowing(client.player));
 		context.takeScreenshot("entity-esp");
+	}
+
+	private static void skipAndContinue(ClientGameTestContext context, TestServerContext server) {
+		server.runCommand("tp @a 0.5 -40 0.5 -90 0");
+		server.runCommand("setblock 7 -40 0 diamond_ore");
+		server.runCommand("setblock 2 -40 1 gold_ore");
+		context.waitTicks(10);
+		context.getInput().pressKey(InputConstants.KEY_V);
+		await(context, mod -> mod.route().legs().size() == 3);
+		OreType first = context.computeOnClient(client -> XrayRouteClient.instance().route().legs().get(0).ore());
+		context.getInput().pressKey(InputConstants.KEY_J);
+		await(context, mod -> !mod.route().isPlanning());
+		check(context, "the skipped vein is left out", mod -> mod.route().legs().size() == 2
+				&& mod.route().legs().stream().noneMatch(leg -> leg.ore() == first));
+
+		// Mine everything in the route; new ore must get a new route without a key press.
+		server.runCommand("setblock 9 -40 5 stone");
+		server.runCommand("setblock 7 -40 0 stone");
+		server.runCommand("setblock 2 -40 -2 iron_ore");
+		await(context, mod -> mod.route().legs().size() == 1
+				&& mod.route().legs().get(0).vein().contains(new Pos(2, -40, -2)));
+		context.getInput().pressKey(InputConstants.KEY_V);
+		await(context, mod -> !mod.route().isActive());
+	}
+
+	private static void tools(ClientGameTestContext context, TestServerContext server) {
+		server.runCommand("gamemode survival @a");
+		server.runCommand("setblock 1 -39 0 diamond_ore");
+		server.runCommand("item replace entity @a hotbar.0 with stone_pickaxe");
+		server.runCommand("item replace entity @a hotbar.4 with iron_pickaxe[damage=245]");
+		server.runCommand("tp @a 0.5 -40 0.5 -90 0");
+		context.waitFor(client -> "Wrong tool for Diamond Ore: use slot 5".equals(lastMessage()));
+		context.takeScreenshot("wrong-tool");
+		context.getInput().pressKey(InputConstants.KEY_5);
+		context.waitFor(client -> lastMessage().startsWith("Iron Pickaxe is about to break"));
+		context.takeScreenshot("tool-low");
+		context.getInput().pressKey(InputConstants.KEY_F1);
+		context.waitTicks(3);
+		context.takeScreenshot("hud-hidden");
+		context.getInput().pressKey(InputConstants.KEY_F1);
+		server.runCommand("gamemode creative @a");
+		context.waitTicks(10);
+	}
+
+	private static void rememberState(ClientGameTestContext context) {
+		context.runOnClient(client -> XrayRouteClient.config().rememberState = true);
+		context.getInput().pressKey(InputConstants.KEY_Z);
+		context.waitTicks(3);
+		checkClient(context, "what is on is saved", client -> Config.load().xrayOn && !Config.load().espOn);
+		context.getInput().pressKey(InputConstants.KEY_Z);
+		context.waitTicks(3);
+		checkClient(context, "a change is saved", client -> Config.load().espOn);
+	}
+
+	private static String lastMessage() {
+		return XrayRouteClient.instance().lastMessage().getString();
 	}
 
 	private static void keyBinds(ClientGameTestContext context) {
