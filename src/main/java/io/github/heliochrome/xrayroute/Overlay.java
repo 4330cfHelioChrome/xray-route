@@ -2,6 +2,7 @@ package io.github.heliochrome.xrayroute;
 
 import io.github.heliochrome.xrayroute.core.Cell;
 import io.github.heliochrome.xrayroute.core.HazardDetector;
+import io.github.heliochrome.xrayroute.core.OreType;
 import io.github.heliochrome.xrayroute.core.Pos;
 import io.github.heliochrome.xrayroute.core.RoutePlanner;
 import io.github.heliochrome.xrayroute.core.RouteTracker;
@@ -85,12 +86,17 @@ final class Overlay {
 				left.forEach(p -> Gizmos.cuboid(block(p), style).setAlwaysOnTop());
 			}
 			String text = next
-					? Component.translatable(leg.ore().translationKey()).getString() + " x" + left.size() + " "
-							+ Math.round(eye.distanceTo(center(left.get(0)))) + "m" + heightHint(left.get(0), eye)
+					? describe(leg.ore(), left, eye).getString()
 					: Integer.toString(n + 1);
 			Pos top = left.stream().max(Comparator.comparingInt(Pos::y)).orElseThrow();
 			label(text, top, TARGET_COLOR, eye);
 		}
+	}
+
+	/** Ore, amount, distance and height of a vein, such as "Diamond x4 12m (6 up)". */
+	static Component describe(OreType ore, List<Pos> left, Vec3 eye) {
+		return Component.translatable(ore.translationKey()).append(" x" + left.size() + " "
+				+ Math.round(eye.distanceTo(center(left.get(0)))) + "m" + heightHint(left.get(0), eye));
 	}
 
 	/** How far above or below the player's feet the ore is, as it is hard to judge through stone. */
