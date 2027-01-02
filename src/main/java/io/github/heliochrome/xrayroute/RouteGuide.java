@@ -1,7 +1,6 @@
 package io.github.heliochrome.xrayroute;
 
-import io.github.heliochrome.xrayroute.core.Cell;
-import io.github.heliochrome.xrayroute.core.OreType;
+import io.github.heliochrome.xrayroute.core.Goal;
 import io.github.heliochrome.xrayroute.core.Pos;
 import io.github.heliochrome.xrayroute.core.RoutePlanner;
 import io.github.heliochrome.xrayroute.core.RouteTracker;
@@ -27,7 +26,7 @@ final class RouteGuide {
 	/** Waiting for a fresh scan to plan from. */
 	private boolean waitingForScan;
 	private boolean replanning;
-	/** Ore the player does not want; remembered until the route is cleared. */
+	/** Blocks that were skipped or already visited; remembered until the route is cleared. */
 	private final Set<Pos> skipped = new HashSet<>();
 	private CompletableFuture<List<RoutePlanner.Leg>> planning;
 	private int cooldown;
@@ -80,14 +79,13 @@ final class RouteGuide {
 		messages.accept(Component.translatable("xray-route.route.planning"));
 	}
 
-	void onScan(Snapshot snapshot, Set<OreType> ores, int maxVeins) {
+	void onScan(Snapshot snapshot, int maxVeins) {
 		if (!waitingForScan) {
 			return;
 		}
 		waitingForScan = false;
-		skipped.forEach(pos -> snapshot.set(pos, Cell.SOLID));
-		Set<OreType> wanted = Set.copyOf(ores);
-		planning = CompletableFuture.supplyAsync(() -> RoutePlanner.plan(snapshot, snapshot.center, wanted, maxVeins));
+		skipped.forEach(snapshot::clearGoal);
+		planning = CompletableFuture.supplyAsync(() -> RoutePlanner.plan(snapshot, snapshot.center, maxVeins));
 	}
 
 	/** Returns true when a new scan should start right away to plan another route. */
@@ -97,7 +95,7 @@ final class RouteGuide {
 		if (route.isFinished()) {
 			return false;
 		}
-		route.update(feet, (pos, ore) -> isPresent(live, pos, ore));
+		route.update(feet, (pos, goal) -> isPresent(live, pos, goal)).forEach(leg -> skipped.addAll(leg.vein()));
 		if (route.isFinished()) {
 			messages.accept(Component.translatable(
 					autoContinue ? "xray-route.route.continuing" : "xray-route.route.finished"));
@@ -114,10 +112,10 @@ final class RouteGuide {
 		return false;
 	}
 
-	private static boolean isPresent(LiveGrid live, Pos pos, OreType ore) {
+	private static boolean isPresent(LiveGrid live, Pos pos, Goal goal) {
 		BlockState state = live.state(pos.x(), pos.y(), pos.z());
-		// Ore in an unloaded chunk has not been mined, the player is just far away.
-		return state == null || Blocks.classify(live.level(), state) == Cell.of(ore);
+		// A block in an unloaded chunk has not been mined, the player is just far away.
+		return state == null || BlockGoal.matches(live, state, goal);
 	}
 
 	private void finishPlanning() {
