@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+- Choose what the route leads to separately from what is shown, in the new Show and Route rows of the settings.
+- Any block can be a route target. Containers, spawners and unbreakable blocks are done when you arrive, others when mined.
+- Changing the targets updates the current route.
+
+### Changed
+- By default the route leads to everything that is shown, which now includes custom blocks.
+- Later stops of a route are outlined too, and very large veins are split into stops of up to 128 blocks.
+
+### Fixed
+- The warning that a tool is about to break could be replaced by a drop or lava warning before it was seen.
+
 ## 1.3.0
 
 ### Added
