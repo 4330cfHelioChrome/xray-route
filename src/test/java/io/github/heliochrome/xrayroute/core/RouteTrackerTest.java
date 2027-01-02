@@ -19,35 +19,51 @@ class RouteTrackerTest {
 
 	@Test
 	void pathShrinksAsThePlayerWalks() {
-		tracker.update(new Pos(2, 0, 0), (p, ore) -> true);
+		tracker.update(new Pos(2, 0, 0), (p, goal) -> true);
 		assertEquals(List.of(new Pos(2, 0, 0), new Pos(3, 0, 0)), tracker.pathAhead());
 	}
 
 	@Test
 	void continuesWithTheNextVeinOnceMined() {
-		tracker.update(new Pos(3, 0, 0), (p, ore) -> !p.equals(FIRST_ORE));
-		assertEquals(OreType.COAL, tracker.legs().get(0).ore());
+		tracker.update(new Pos(3, 0, 0), (p, goal) -> !p.equals(FIRST_ORE));
+		assertEquals(OreType.COAL, tracker.legs().get(0).goal());
 		assertEquals(3, tracker.pathAhead().size());
-		tracker.update(new Pos(3, 0, 2), (p, ore) -> false);
+		tracker.update(new Pos(3, 0, 2), (p, goal) -> false);
 		assertTrue(tracker.isFinished());
 		assertFalse(tracker.hasStrayed(new Pos(99, 0, 0), 5));
 	}
 
 	@Test
 	void skippingHeadsForTheNextVein() {
-		tracker.update(new Pos(2, 0, 0), (p, ore) -> true);
+		tracker.update(new Pos(2, 0, 0), (p, goal) -> true);
 		tracker.skip();
-		assertEquals(OreType.COAL, tracker.legs().get(0).ore());
+		assertEquals(OreType.COAL, tracker.legs().get(0).goal());
 		assertEquals(3, tracker.pathAhead().size());
 	}
 
 	@Test
 	void noticesWhenThePlayerLeavesTheRoute() {
 		Pos near = new Pos(1, 0, 4);
-		tracker.update(near, (p, ore) -> true);
+		tracker.update(near, (p, goal) -> true);
 		assertFalse(tracker.hasStrayed(near, 5));
 		Pos far = new Pos(-9, 0, 0);
-		tracker.update(far, (p, ore) -> true);
+		tracker.update(far, (p, goal) -> true);
 		assertTrue(tracker.hasStrayed(far, 5));
+	}
+
+	@Test
+	void blocksToVisitAreDoneOnArrival() {
+		Goal chest = new Goal() {
+			@Override
+			public boolean doneOnArrival() {
+				return true;
+			}
+		};
+		RouteTracker visits = new RouteTracker(List.of(new RoutePlanner.Leg(
+				List.of(new Pos(0, 0, 0), new Pos(1, 0, 0), new Pos(2, 0, 0), new Pos(3, 0, 0)), List.of(FIRST_ORE), chest)));
+		assertTrue(visits.update(new Pos(1, 0, 0), (p, goal) -> true).isEmpty());
+		assertFalse(visits.isFinished());
+		assertEquals(1, visits.update(new Pos(3, 0, 0), (p, goal) -> true).size());
+		assertTrue(visits.isFinished());
 	}
 }
