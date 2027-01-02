@@ -2,7 +2,7 @@ package io.github.heliochrome.xrayroute;
 
 import io.github.heliochrome.xrayroute.core.Cell;
 import io.github.heliochrome.xrayroute.core.HazardDetector;
-import io.github.heliochrome.xrayroute.core.OreType;
+import io.github.heliochrome.xrayroute.core.Goal;
 import io.github.heliochrome.xrayroute.core.Pos;
 import io.github.heliochrome.xrayroute.core.RoutePlanner;
 import io.github.heliochrome.xrayroute.core.RouteTracker;
@@ -40,7 +40,9 @@ final class Overlay {
 	}
 
 	/** Outlines custom blocks and labels the nearest one of each kind with its distance. */
-	static void blocks(LiveGrid live, List<Scanner.Target> targets, Vec3 eye) {
+	static void blocks(LiveGrid live, List<Scanner.Target> targets, RouteTracker route, Vec3 eye) {
+		Set<Pos> onRoute = new HashSet<>(); // labelled by the route already
+		route.legs().forEach(leg -> onRoute.addAll(leg.vein()));
 		Set<Block> labelled = new HashSet<>();
 		for (Scanner.Target target : targets) {
 			Pos p = target.pos();
@@ -51,7 +53,7 @@ final class Overlay {
 			int color = BlockIds.color(target.block());
 			Gizmos.cuboid(block(p), GizmoStyle.stroke(color)).setAlwaysOnTop();
 			// Targets are sorted by distance, so the first one of a kind is the closest.
-			if (labelled.add(target.block())) {
+			if (labelled.add(target.block()) && !onRoute.contains(p)) {
 				label(target.block().getName().getString() + " " + Math.round(eye.distanceTo(center(p))) + "m", p, color, eye);
 			}
 		}
@@ -76,26 +78,30 @@ final class Overlay {
 				Gizmos.arrow(center(path.get(i - 1)), center(path.get(i)), next ? ROUTE_COLOR : LATER_COLOR, next ? 5f : 2f)
 						.setAlwaysOnTop();
 			}
-			List<Pos> left = leg.vein().stream().filter(p -> live.at(p) == Cell.of(leg.ore())).toList();
+			List<Pos> left = leg.vein().stream().filter(p -> BlockGoal.isAt(live, p, leg.goal())).toList();
 			if (left.isEmpty()) {
 				continue; // not loaded at the moment
 			}
-			if (next) {
+			if (!next) {
+				// The goals of a route may be blocks that are not shown otherwise.
+				GizmoStyle style = GizmoStyle.stroke(BlockGoal.color(leg.goal()));
+				left.forEach(p -> Gizmos.cuboid(block(p), style).setAlwaysOnTop());
+			} else {
 				// No fill: the faces of a large vein add up to an opaque curtain in front of the player.
 				GizmoStyle style = GizmoStyle.stroke(TARGET_COLOR, 3f);
 				left.forEach(p -> Gizmos.cuboid(block(p), style).setAlwaysOnTop());
 			}
 			String text = next
-					? describe(leg.ore(), left, eye).getString()
+					? describe(leg.goal(), left, eye).getString()
 					: Integer.toString(n + 1);
 			Pos top = left.stream().max(Comparator.comparingInt(Pos::y)).orElseThrow();
 			label(text, top, TARGET_COLOR, eye);
 		}
 	}
 
-	/** Ore, amount, distance and height of a vein, such as "Diamond x4 12m (6 up)". */
-	static Component describe(OreType ore, List<Pos> left, Vec3 eye) {
-		return Component.translatable(ore.translationKey()).append(" x" + left.size() + " "
+	/** Name, amount, distance and height of a vein, such as "Diamond x4 12m (6 up)". */
+	static Component describe(Goal goal, List<Pos> left, Vec3 eye) {
+		return BlockGoal.name(goal).copy().append((left.size() > 1 ? " x" + left.size() : "") + " "
 				+ Math.round(eye.distanceTo(center(left.get(0)))) + "m" + heightHint(left.get(0), eye));
 	}
 
