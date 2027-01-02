@@ -1,6 +1,7 @@
 package io.github.heliochrome.xrayroute;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.heliochrome.xrayroute.core.Goal;
 import io.github.heliochrome.xrayroute.core.HazardDetector;
 import io.github.heliochrome.xrayroute.core.OreType;
 import io.github.heliochrome.xrayroute.core.Pos;
@@ -23,7 +24,7 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 		context.setScreen(() -> new ConfigScreen(null));
 		context.waitTicks(3);
 		context.takeScreenshot("title-settings");
-		context.setScreen(() -> new BlockListScreen(null));
+		context.setScreen(() -> new BlockListScreen(null, false));
 		context.waitTicks(3);
 
 		try (var world = context.worldBuilder().create()) {
@@ -48,6 +49,7 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 			customBlocks(context);
 			entityEsp(context);
 			skipAndContinue(context, server);
+			separateGoals(context, server);
 			tools(context, server);
 			rememberState(context);
 			keyBinds(context);
@@ -66,7 +68,7 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(InputConstants.KEY_V);
 		await(context, mod -> mod.route().legs().size() == 2);
 		check(context, "the bigger vein comes first",
-				mod -> mod.route().legs().get(0).ore() == OreType.DIAMOND
+				mod -> mod.route().legs().get(0).goal() == OreType.DIAMOND
 						&& mod.route().legs().get(0).vein().contains(DIAMOND));
 		context.waitTicks(5);
 		check(context, "the HUD shows the next vein",
@@ -91,7 +93,7 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(InputConstants.KEY_B);
 		context.waitTicks(5);
 		context.takeScreenshot("settings");
-		BlockListScreen picker = context.computeOnClient(client -> new BlockListScreen(null));
+		BlockListScreen picker = context.computeOnClient(client -> new BlockListScreen(null, false));
 		context.setScreen(() -> picker);
 		context.waitTicks(5);
 		// The first cell is the chest: it leads the suggestions.
@@ -130,21 +132,75 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 2 -40 1 gold_ore");
 		context.waitTicks(10);
 		context.getInput().pressKey(InputConstants.KEY_V);
-		await(context, mod -> mod.route().legs().size() == 3);
-		OreType first = context.computeOnClient(client -> XrayRouteClient.instance().route().legs().get(0).ore());
+		await(context, mod -> mod.route().legs().size() == 4); // three ores and the chest that is shown
+		Goal first = context.computeOnClient(client -> XrayRouteClient.instance().route().legs().get(0).goal());
 		context.getInput().pressKey(InputConstants.KEY_J);
 		await(context, mod -> !mod.route().isPlanning());
-		check(context, "the skipped vein is left out", mod -> mod.route().legs().size() == 2
-				&& mod.route().legs().stream().noneMatch(leg -> leg.ore() == first));
+		check(context, "the skipped vein is left out", mod -> mod.route().legs().size() == 3
+				&& mod.route().legs().stream().noneMatch(leg -> leg.goal() == first));
 
 		// Mine everything in the route; new ore must get a new route without a key press.
 		server.runCommand("setblock 9 -40 5 stone");
 		server.runCommand("setblock 7 -40 0 stone");
 		server.runCommand("setblock 2 -40 -2 iron_ore");
+		server.runCommand("setblock 10 -38 -5 stone");
 		await(context, mod -> mod.route().legs().size() == 1
 				&& mod.route().legs().get(0).vein().contains(new Pos(2, -40, -2)));
+		server.runCommand("setblock 10 -38 -5 chest");
 		context.getInput().pressKey(InputConstants.KEY_V);
 		await(context, mod -> !mod.route().isActive());
+	}
+
+	private static void separateGoals(ClientGameTestContext context, TestServerContext server) {
+		server.runCommand("setblock 9 -40 5 emerald_ore");
+		// Clicking an ore in the Route row separates the route from what is shown.
+		context.setScreen(() -> new ConfigScreen(null));
+		context.waitTicks(3);
+		double[] coal = context.computeOnClient(client -> {
+			double scale = client.getWindow().getGuiScale();
+			return new double[] {(client.getWindow().getGuiScaledWidth() / 2 - 102) * scale, 47 * scale};
+		});
+		context.getInput().setCursorPos(coal[0], coal[1]);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTicks(3);
+		checkClient(context, "only the route gets coal", client -> {
+			Config config = XrayRouteClient.config();
+			return config.separateRoute && config.routeOres.contains(OreType.COAL) && !config.ores.contains(OreType.COAL)
+					&& config.routeOres.containsAll(config.ores) && config.routeBlocks.equals(config.blocks);
+		});
+		context.runOnClient(client -> {
+			Config config = XrayRouteClient.config();
+			config.routeOres.clear();
+			config.routeOres.add(OreType.EMERALD);
+			XrayRouteClient.settingsChanged();
+		});
+		context.setScreen(() -> new ConfigScreen(null));
+		context.waitTicks(3);
+		context.takeScreenshot("separate-goals");
+		context.setScreen(() -> null);
+		context.getInput().pressKey(InputConstants.KEY_V);
+		await(context, mod -> mod.route().legs().size() == 2);
+		check(context, "the route ignores ore that is only shown", mod -> mod.route().legs().stream()
+				.allMatch(leg -> leg.goal() == OreType.EMERALD || leg.goal() instanceof BlockGoal));
+		check(context, "ore that is only a goal is not listed", mod -> mod.ores().stream()
+				.noneMatch(found -> found.ore() == OreType.EMERALD));
+		context.waitTicks(5);
+		context.takeScreenshot("separate-route");
+
+		// Changing the goals updates the route; chests are done on arrival.
+		context.runOnClient(client -> {
+			XrayRouteClient.config().routeOres.clear();
+			XrayRouteClient.settingsChanged();
+		});
+		await(context, mod -> mod.route().legs().size() == 1
+				&& mod.route().legs().get(0).goal() instanceof BlockGoal);
+		server.runCommand("fill 9 -38 -5 9 -37 -5 air");
+		server.runCommand("tp @a 9.5 -38 -4.5 -90 0");
+		await(context, mod -> !mod.route().isActive());
+		context.runOnClient(client -> {
+			XrayRouteClient.config().separateRoute = false;
+			XrayRouteClient.settingsChanged();
+		});
 	}
 
 	private static void tools(ClientGameTestContext context, TestServerContext server) {
@@ -158,6 +214,15 @@ public final class XrayRouteGameTest implements FabricClientGameTest {
 		context.getInput().pressKey(InputConstants.KEY_5);
 		context.waitFor(client -> lastMessage().startsWith("Iron Pickaxe is about to break"));
 		context.takeScreenshot("tool-low");
+		// Turning away and back triggers a drop warning, in whatever order the two come.
+		server.runCommand("tp @a 0.5 -40 0.5 90 0");
+		context.waitTicks(40);
+		context.getInput().pressKey(InputConstants.KEY_1);
+		context.waitTicks(5);
+		server.runCommand("tp @a 0.5 -40 0.5 -90 0");
+		context.getInput().pressKey(InputConstants.KEY_5);
+		context.waitFor(client -> lastMessage().startsWith("WARNING: drop"));
+		context.waitFor(client -> lastMessage().startsWith("Iron Pickaxe is about to break"));
 		context.getInput().pressKey(InputConstants.KEY_F1);
 		context.waitTicks(3);
 		context.takeScreenshot("hud-hidden");
