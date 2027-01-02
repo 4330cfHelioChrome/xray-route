@@ -37,6 +37,12 @@ public final class RouteTracker {
 		return legs;
 	}
 
+	/** Drops the vein the player is heading for. */
+	public void skip() {
+		legs.remove(0);
+		step = 0;
+	}
+
 	public boolean isFinished() {
 		return legs.isEmpty();
 	}
