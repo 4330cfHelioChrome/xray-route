@@ -19,7 +19,8 @@ mappings; 26.x is not. Differing calls live in `versions/src/<group>/.../compat/
 ## Route
 The area is copied into a snapshot a slice per tick, then planned off the game thread. Dijkstra (bucket
 queue, arrays reused between legs) from the current position picks the vein with the best
-`blocks / (cost + 4)`, repeated up to the vein limit. `RouteTracker` trims the path as the player moves;
+`blocks / (cost + 4)`, repeated up to the vein limit. Targets are marked in the snapshot as `Goal`s, apart
+from the physical cells, so any block can be one. `RouteTracker` trims the path as the player moves;
 `RouteGuide` plans again when the player is more than 8 blocks away from the path and its vein.
 
 ## Entity ESP
