@@ -18,9 +18,12 @@ public final class EntityEsp {
 	private EntityEsp() {
 	}
 
-	static boolean toggle() {
-		enabled = !enabled;
+	static boolean isEnabled() {
 		return enabled;
+	}
+
+	static void setEnabled(boolean on) {
+		enabled = on;
 	}
 
 	/** RGB outline color, or -1 to leave the entity as vanilla draws it. */
