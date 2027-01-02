@@ -1,8 +1,10 @@
 name: release
 
-# Publishes the version in gradle.properties: push a tag such as v1.1.1, or use "Run workflow".
+# Publishes the version in gradle.properties once it is on main. Does nothing when that version is
+# released already. A tag such as v1.1.1 or "Run workflow" also starts it.
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -17,15 +19,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check version and write release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/^mod_version=//p' gradle.properties)
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match mod_version $version"
             exit 1
           fi
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::notice::v$version is released already"
+            exit 0
+          fi
           .github/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
           echo "VERSION=$version" >> "$GITHUB_ENV"
+      # VERSION is only set when there is something to release.
       - uses: actions/setup-java@v4
+        if: env.VERSION
         with:
           distribution: temurin
           # The last one runs Gradle; 21 compiles the 1.21.11 build.
@@ -33,7 +43,9 @@ jobs:
             21
             25
       - run: ./build-all.sh
+        if: env.VERSION
       - name: Publish
+        if: env.VERSION
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
