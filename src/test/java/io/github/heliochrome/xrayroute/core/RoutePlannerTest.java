@@ -6,14 +6,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class RoutePlannerTest {
 	private static final byte IRON = Cell.of(OreType.IRON);
 
 	private static List<RoutePlanner.Leg> plan(Snapshot s) {
-		return RoutePlanner.plan(s, ORIGIN, Set.of(OreType.IRON), 10);
+		return plan(s, 10);
+	}
+
+	/** Plans to all iron. */
+	private static List<RoutePlanner.Leg> plan(Snapshot s, int maxVeins) {
+		for (int i = 0; i < s.volume(); i++) {
+			if (s.get(i) == IRON) {
+				s.setGoal(i, OreType.IRON);
+			}
+		}
+		return RoutePlanner.plan(s, ORIGIN, maxVeins);
 	}
 
 	private static Pos end(RoutePlanner.Leg leg) {
@@ -35,6 +44,31 @@ class RoutePlannerTest {
 		Snapshot s = TestWorld.stone();
 		s.set(new Pos(3, 0, 0), Cell.of(OreType.COAL));
 		assertTrue(plan(s).isEmpty());
+	}
+
+	@Test
+	void leadsNextToBlocksThatCannotBeMined() {
+		Snapshot s = TestWorld.stone();
+		Pos frame = new Pos(5, 0, 0);
+		s.set(frame, Cell.UNBREAKABLE);
+		s.setGoal(s.index(5, 0, 0), OreType.COAL);
+		List<RoutePlanner.Leg> legs = RoutePlanner.plan(s, ORIGIN, 10);
+		assertEquals(new Pos(4, 0, 0), end(legs.get(0)));
+		s.clearGoal(frame);
+		assertTrue(RoutePlanner.plan(s, ORIGIN, 10).isEmpty());
+	}
+
+	@Test
+	void splitsHugeVeins() {
+		Snapshot s = TestWorld.stone();
+		for (int i = 0; i < s.volume(); i++) {
+			if (s.get(i) == Cell.SOLID) {
+				s.setGoal(i, OreType.COAL);
+			}
+		}
+		List<RoutePlanner.Leg> legs = RoutePlanner.plan(s, ORIGIN, 10);
+		assertFalse(legs.isEmpty());
+		assertTrue(legs.stream().allMatch(leg -> leg.vein().size() <= 128));
 	}
 
 	@Test
@@ -132,7 +166,7 @@ class RoutePlannerTest {
 			s.set(new Pos(random.nextInt(127) - 63, random.nextInt(127) - 63, random.nextInt(127) - 63), IRON);
 		}
 		org.junit.jupiter.api.Assertions.assertTimeout(java.time.Duration.ofSeconds(5),
-				() -> assertEquals(40, RoutePlanner.plan(s, ORIGIN, Set.of(OreType.IRON), 40).size()));
+				() -> assertEquals(40, plan(s, 40).size()));
 	}
 
 	/** Digs along the route like a player would and checks that every step can be stood on. */
