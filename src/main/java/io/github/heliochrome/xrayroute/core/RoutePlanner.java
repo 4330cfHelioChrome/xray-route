@@ -5,17 +5,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 
 /**
- * Plans a walkable mining route through ore veins. From the current position it repeatedly picks
- * the vein with the best "ore blocks per effort" ratio (Dijkstra over the block grid).
+ * Plans a walkable mining route through the goals marked in a snapshot. From the current position it repeatedly picks
+ * the vein with the best "blocks per effort" ratio (Dijkstra over the block grid).
  *
  * <p>Works on cell indices and reuses its arrays, because a radius of 64 means two million cells.
  */
 public final class RoutePlanner {
-	/** Feet positions from the previous stop to this vein, and the vein's ore blocks. */
-	public record Leg(List<Pos> path, List<Pos> vein, OreType ore) {
+	/** Feet positions from the previous stop to this vein, and the vein's blocks. */
+	public record Leg(List<Pos> path, List<Pos> vein, Goal goal) {
 	}
 
 	private static final int MINE_COST = 2;
@@ -32,6 +31,8 @@ public final class RoutePlanner {
 	private static final int BUCKETS = 64;
 	/** Added to the leg cost so that a single adjacent block does not always beat a big vein. */
 	private static final int SCORE_BIAS = 4;
+	/** Larger groups are split, so common blocks such as stone stay manageable. */
+	private static final int MAX_VEIN = 128;
 
 	private final Snapshot world;
 	private final int size;
@@ -62,9 +63,9 @@ public final class RoutePlanner {
 		computeEffort();
 	}
 
-	public static List<Leg> plan(Snapshot world, Pos start, Set<OreType> wanted, int maxVeins) {
+	public static List<Leg> plan(Snapshot world, Pos start, int maxVeins) {
 		int from = world.index(start.x(), start.y(), start.z());
-		List<int[]> veins = findVeins(world, wanted);
+		List<int[]> veins = findVeins(world);
 		if (from < 0 || veins.isEmpty()) {
 			return List.of();
 		}
@@ -99,7 +100,7 @@ public final class RoutePlanner {
 				blocks.add(world.position(i));
 				mine(i);
 			}
-			legs.add(new Leg(path, blocks, Cell.oreOf(world.get(vein[0]))));
+			legs.add(new Leg(path, blocks, world.goal(vein[0])));
 			// Mining the vein may have removed the floor: continue from where the player lands.
 			from = land(end);
 		}
@@ -140,28 +141,29 @@ public final class RoutePlanner {
 		return false;
 	}
 
-	/** Groups touching (including diagonally) blocks of the same ore. */
-	private static List<int[]> findVeins(Snapshot grid, Set<OreType> wanted) {
+	/** Groups touching (including diagonally) blocks with the same goal. */
+	private static List<int[]> findVeins(Snapshot grid) {
 		List<int[]> veins = new ArrayList<>();
 		boolean[] seen = new boolean[grid.volume()];
 		for (int start = 0; start < grid.volume(); start++) {
-			byte cell = grid.get(start);
-			if (!Cell.isOre(cell) || seen[start] || !wanted.contains(Cell.oreOf(cell))) {
+			Goal goal = grid.goal(start);
+			if (goal == null || seen[start]) {
 				continue;
 			}
 			seen[start] = true;
 			List<Integer> vein = new ArrayList<>();
 			ArrayDeque<Integer> queue = new ArrayDeque<>(List.of(start));
+			vein.add(start);
 			while (!queue.isEmpty()) {
 				int i = queue.poll();
-				vein.add(i);
 				Pos p = grid.position(i);
 				for (int dx = -1; dx <= 1; dx++) {
 					for (int dy = -1; dy <= 1; dy++) {
 						for (int dz = -1; dz <= 1; dz++) {
 							int j = grid.index(p.x() + dx, p.y() + dy, p.z() + dz);
-							if (j >= 0 && !seen[j] && grid.get(j) == cell) {
+							if (j >= 0 && !seen[j] && vein.size() < MAX_VEIN && grid.goal(j) == goal) {
 								seen[j] = true;
+								vein.add(j);
 								queue.add(j);
 							}
 						}
@@ -271,7 +273,7 @@ public final class RoutePlanner {
 		for (int v = 0; v < veins.size(); v++) {
 			largest = Math.max(largest, veins.get(v).length);
 			for (int ore : veins.get(v)) {
-				if (effort[ore] == BLOCKED) {
+				if (onBorder(ore) || (effort[ore] == BLOCKED && world.get(ore) != Cell.UNBREAKABLE)) {
 					continue; // at the edge of the scan or next to lava
 				}
 				for (int side : new int[] {1, -1, size, -size, up, -up}) {
