@@ -34,6 +34,14 @@ class RouteTrackerTest {
 	}
 
 	@Test
+	void skippingHeadsForTheNextVein() {
+		tracker.update(new Pos(2, 0, 0), (p, ore) -> true);
+		tracker.skip();
+		assertEquals(OreType.COAL, tracker.legs().get(0).ore());
+		assertEquals(3, tracker.pathAhead().size());
+	}
+
+	@Test
 	void noticesWhenThePlayerLeavesTheRoute() {
 		Pos near = new Pos(1, 0, 4);
 		tracker.update(near, (p, ore) -> true);
