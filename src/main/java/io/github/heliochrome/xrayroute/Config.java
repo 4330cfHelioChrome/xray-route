@@ -27,6 +27,10 @@ public final class Config {
 	static final int MAX_VEINS = 40;
 
 	public Set<OreType> ores = EnumSet.of(OreType.DIAMOND, OreType.IRON, OreType.GOLD, OreType.ANCIENT_DEBRIS);
+	/** When false, the route leads to whatever is shown and the two route sets are not used. */
+	public boolean separateRoute = false;
+	public Set<OreType> routeOres = EnumSet.noneOf(OreType.class);
+	public Set<String> routeBlocks = new LinkedHashSet<>();
 	public int radius = 32;
 	public boolean hazardWarning = true;
 	public boolean hazardSound = true;
@@ -47,6 +51,23 @@ public final class Config {
 	public boolean espPlayers = true;
 	public boolean espHostile = true;
 	public boolean espPassive = false;
+
+	Set<OreType> goalOres() {
+		return separateRoute ? routeOres : ores;
+	}
+
+	Set<String> goalBlocks() {
+		return separateRoute ? routeBlocks : blocks;
+	}
+
+	/** Gives the route its own goals, which start as a copy of what is shown. */
+	void separateRoute() {
+		if (!separateRoute) {
+			separateRoute = true;
+			routeOres = ores.isEmpty() ? EnumSet.noneOf(OreType.class) : EnumSet.copyOf(ores);
+			routeBlocks = new LinkedHashSet<>(blocks);
+		}
+	}
 
 	public static Config load() {
 		if (Files.exists(FILE)) {
@@ -73,6 +94,14 @@ public final class Config {
 			blocks = new LinkedHashSet<>();
 		}
 		blocks.remove(null);
+		if (routeOres == null) {
+			routeOres = EnumSet.noneOf(OreType.class);
+		}
+		routeOres.remove(null);
+		if (routeBlocks == null) {
+			routeBlocks = new LinkedHashSet<>();
+		}
+		routeBlocks.remove(null);
 		radius = Math.clamp(radius, MIN_RADIUS, MAX_RADIUS);
 		dropDepth = Math.clamp(dropDepth, MIN_DROP, MAX_DROP);
 		maxVeins = Math.clamp(maxVeins, 1, MAX_VEINS);
