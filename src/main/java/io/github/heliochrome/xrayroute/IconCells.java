@@ -22,8 +22,12 @@ final class IconCells {
 	private IconCells() {
 	}
 
-	/** Passes the widgets that make up one cell to {@code screen}, in drawing order. */
-	static void add(Consumer<AbstractWidget> screen, int x, int y, Block block, Component name, boolean selected,
+	/**
+	 * Passes the widgets that make up one cell to {@code screen}, in drawing order.
+	 *
+	 * @param check color of the check mark, or null when not selected
+	 */
+	static void add(Consumer<AbstractWidget> screen, int x, int y, Block block, Component name, ChatFormatting check,
 			Runnable toggle) {
 		Minecraft client = Minecraft.getInstance();
 		Item item = block.asItem();
@@ -40,9 +44,9 @@ final class IconCells {
 			decorate(screen, new ItemDisplayWidget(client, x + 2, y + 2, 16, 16, CommonComponents.EMPTY,
 					new ItemStack(item), false, false));
 		}
-		if (selected) {
+		if (check != null) {
 			decorate(screen, new StringWidget(x + 12, y + 11, 8, 9,
-					Component.literal("\u2714").withStyle(ChatFormatting.GREEN), client.font));
+					Component.literal("\u2714").withStyle(check), client.font));
 		}
 	}
 
