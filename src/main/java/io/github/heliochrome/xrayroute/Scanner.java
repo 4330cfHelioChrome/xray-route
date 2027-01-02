@@ -6,7 +6,9 @@ import io.github.heliochrome.xrayroute.core.Pos;
 import io.github.heliochrome.xrayroute.core.Snapshot;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.block.Block;
@@ -21,7 +23,8 @@ final class Scanner {
 	record Target(Pos pos, Block block) {
 	}
 
-	record Result(Snapshot snapshot, List<Found> ores, List<Target> blocks) {
+	/** The lists hold the nearest blocks only; the counts include every ore found. */
+	record Result(Snapshot snapshot, List<Found> ores, List<Target> blocks, Map<OreType, Integer> counts) {
 	}
 
 	private static final int CELLS_PER_TICK = 100_000;
@@ -70,7 +73,9 @@ final class Scanner {
 		pending = null;
 		ores.sort(Comparator.comparingLong(f -> distanceSquared(f.pos(), done.center)));
 		targets.sort(Comparator.comparingLong(t -> distanceSquared(t.pos(), done.center)));
-		return new Result(done, nearest(ores), nearest(targets));
+		Map<OreType, Integer> counts = new EnumMap<>(OreType.class);
+		ores.forEach(found -> counts.merge(found.ore(), 1, Integer::sum));
+		return new Result(done, nearest(ores), nearest(targets), counts);
 	}
 
 	/** Copies one row along x, looking each chunk section up only once. */
