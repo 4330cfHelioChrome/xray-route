@@ -7,11 +7,13 @@ import io.github.heliochrome.xrayroute.core.Snapshot;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
@@ -35,6 +37,8 @@ final class Scanner {
 	private int cursor;
 	private Set<OreType> wantedOres = Set.of();
 	private Set<Block> wantedBlocks = Set.of();
+	private Set<OreType> goalOres = Set.of();
+	private Map<Block, BlockGoal> goalBlocks = Map.of();
 	private List<Found> ores = new ArrayList<>();
 	private List<Target> targets = new ArrayList<>();
 
@@ -46,7 +50,12 @@ final class Scanner {
 		return pending != null;
 	}
 
-	void start(Pos center, int radius, Set<OreType> oreTypes, Set<Block> blocks) {
+	/** The first two sets are listed in the result; the other two are marked in the snapshot for the route. */
+	void start(Pos center, int radius, Set<OreType> oreTypes, Set<Block> blocks, Set<OreType> routeOres,
+			Set<Block> routeBlocks) {
+		goalOres = Set.copyOf(routeOres);
+		goalBlocks = new HashMap<>();
+		routeBlocks.forEach(block -> goalBlocks.put(block, new BlockGoal(block)));
 		wantedOres = Set.copyOf(oreTypes);
 		wantedBlocks = blocks;
 		ores = new ArrayList<>();
@@ -101,6 +110,14 @@ final class Scanner {
 			pending.set(start + i, cell);
 			if (Cell.isOre(cell) && wantedOres.contains(Cell.oreOf(cell))) {
 				ores.add(new Found(first.add(i, 0, 0), Cell.oreOf(cell)));
+			}
+			if (Cell.isOre(cell) && goalOres.contains(Cell.oreOf(cell))) {
+				pending.setGoal(start + i, Cell.oreOf(cell));
+			} else if (!goalBlocks.isEmpty() && !(state.getBlock() instanceof LiquidBlock)) {
+				BlockGoal goal = goalBlocks.get(state.getBlock());
+				if (goal != null) {
+					pending.setGoal(start + i, goal);
+				}
 			}
 			if (wantedBlocks.contains(state.getBlock())) {
 				targets.add(new Target(first.add(i, 0, 0), state.getBlock()));
