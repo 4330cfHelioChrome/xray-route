@@ -5,6 +5,7 @@ import io.github.heliochrome.xrayroute.compat.Compat;
 import io.github.heliochrome.xrayroute.core.HazardDetector;
 import io.github.heliochrome.xrayroute.core.Pos;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.KeyMapping;
@@ -36,15 +37,19 @@ public final class XrayRouteClient implements ClientModInitializer {
 	private List<Scanner.Target> targets = List.of();
 	private List<HazardDetector.Hazard> hazards = List.of();
 	private final RouteGuide route = new RouteGuide(this::message);
+	private final ToolCheck toolCheck = new ToolCheck(this::message);
 	private int ticksSinceScan = RESCAN_TICKS;
 	private int ticks;
 	private int hazardCooldown;
+	private Component lastMessage = Component.empty();
 
 	private KeyMapping toggleKey;
 	private KeyMapping routeKey;
 	private KeyMapping settingsKey;
 	private KeyMapping espKey;
 	private KeyMapping addBlockKey;
+	private KeyMapping skipKey;
+	private Hud hud;
 
 	static XrayRouteClient instance() {
 		return instance;
@@ -68,7 +73,11 @@ public final class XrayRouteClient implements ClientModInitializer {
 
 	/** This mod's key bindings, in the order the settings show them. */
 	List<KeyMapping> keys() {
-		return List.of(toggleKey, routeKey, espKey, addBlockKey, settingsKey);
+		return List.of(toggleKey, routeKey, skipKey, espKey, addBlockKey, settingsKey);
+	}
+
+	Hud hud() {
+		return hud;
 	}
 
 	RouteGuide route() {
@@ -85,6 +94,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		instance.scanner.reset();
 		instance.ores = List.of();
 		instance.targets = List.of();
+		instance.hud.setOres(Map.of());
 		instance.ticksSinceScan = RESCAN_TICKS;
 	}
 
@@ -92,12 +102,18 @@ public final class XrayRouteClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		instance = this;
 		config = Config.load();
+		if (config.rememberState) {
+			enabled = config.xrayOn;
+			EntityEsp.setEnabled(config.espOn);
+		}
+		hud = new Hud();
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("xray-route", "main"));
 		toggleKey = key("toggle", InputConstants.KEY_X, category);
 		routeKey = key("route", InputConstants.KEY_V, category);
 		settingsKey = key("settings", InputConstants.KEY_B, category);
 		espKey = key("esp", InputConstants.KEY_Z, category);
 		addBlockKey = key("addBlock", InputConstants.KEY_N, category);
+		skipKey = key("skip", InputConstants.KEY_J, category);
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 	}
 
@@ -115,12 +131,14 @@ public final class XrayRouteClient implements ClientModInitializer {
 			return;
 		}
 		while (toggleKey.consumeClick()) {
-			enabled = !enabled;
+			setEnabled(!enabled);
 			message(Component.translatable(enabled ? "xray-route.on" : "xray-route.off"));
 			ticksSinceScan = RESCAN_TICKS;
 		}
 		while (espKey.consumeClick()) {
-			message(Component.translatable(EntityEsp.toggle() ? "xray-route.esp.on" : "xray-route.esp.off"));
+			EntityEsp.setEnabled(!EntityEsp.isEnabled());
+			rememberState();
+			message(Component.translatable(EntityEsp.isEnabled() ? "xray-route.esp.on" : "xray-route.esp.off"));
 		}
 		while (addBlockKey.consumeClick()) {
 			toggleLookedAtBlock(client, player);
@@ -131,18 +149,28 @@ public final class XrayRouteClient implements ClientModInitializer {
 		while (routeKey.consumeClick()) {
 			toggleRoute();
 		}
+		while (skipKey.consumeClick()) {
+			boolean skipped = enabled && route.skip();
+			if (skipped) {
+				scanNow();
+			}
+			message(Component.translatable(skipped ? "xray-route.route.skipped" : "xray-route.route.nothingToSkip"));
+		}
 		scan(player);
+		LiveGrid live = new LiveGrid(level);
 		if (!enabled) {
+			updateHud(live, player);
 			hazards = List.of();
 			return;
 		}
+		toolCheck.tick(client, player);
 		if (++ticks % 4 == 0) {
 			updateHazards(player);
 		}
-		LiveGrid live = new LiveGrid(level);
-		if (route.tick(live, feet(player), config.autoReroute && player.onGround())) {
+		if (route.tick(live, feet(player), config.autoReroute && player.onGround(), config.autoContinue)) {
 			scanNow();
 		}
+		updateHud(live, player);
 		try (var ignored = client.collectPerTickGizmos()) {
 			Overlay.ores(live, ores);
 			Overlay.blocks(live, targets, player.getEyePosition());
@@ -151,7 +179,26 @@ public final class XrayRouteClient implements ClientModInitializer {
 		}
 	}
 
+	private void setEnabled(boolean on) {
+		enabled = on;
+		rememberState();
+	}
+
+	/** Keeps what is on for the next game start; written right away only when the user wants that. */
+	private void rememberState() {
+		config.xrayOn = enabled;
+		config.espOn = EntityEsp.isEnabled();
+		if (config.rememberState) {
+			config.save();
+		}
+	}
+
+	private void updateHud(LiveGrid live, LocalPlayer player) {
+		hud.update(enabled, EntityEsp.isEnabled(), live, route.tracker(), player.getEyePosition());
+	}
+
 	private void clear() {
+		hud.setOres(Map.of());
 		scanner.reset();
 		ores = List.of();
 		targets = List.of();
@@ -170,7 +217,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		boolean added = !config.blocks.remove(id);
 		if (added) {
 			config.blocks.add(id);
-			enabled = true;
+			setEnabled(true);
 		}
 		settingsChanged();
 		message(Component.translatable(added ? "xray-route.blocks.added" : "xray-route.blocks.removed",
@@ -184,7 +231,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		} else if (config.ores.isEmpty()) {
 			message(Component.translatable("xray-route.route.noOres"));
 		} else {
-			enabled = true;
+			setEnabled(true);
 			route.request();
 			scanNow();
 		}
@@ -213,6 +260,7 @@ public final class XrayRouteClient implements ClientModInitializer {
 		ticksSinceScan = 0;
 		ores = result.ores();
 		targets = result.blocks();
+		hud.setOres(result.counts());
 		route.onScan(result.snapshot(), config.ores, config.maxVeins);
 	}
 
@@ -243,7 +291,13 @@ public final class XrayRouteClient implements ClientModInitializer {
 		return new Pos(p.getX(), p.getY(), p.getZ());
 	}
 
+	/** For tests. */
+	Component lastMessage() {
+		return lastMessage;
+	}
+
 	private void message(Component text) {
+		lastMessage = text;
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player != null) {
 			Compat.overlayMessage(player, text);
